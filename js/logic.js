@@ -203,6 +203,21 @@ export function toCsv(entries, person) {
   return `\uFEFF${[head.join(';'), ...rows].join('\r\n')}\r\n`;
 }
 
+// Axis for the weight chart: close around the values, whole steps, never narrower than 2 kg,
+// so a normal day-to-day wobble does not look like a cliff.
+export function weightScale(values) {
+  let lo = Math.min(...values); let hi = Math.max(...values);
+  if (hi - lo < 2) { const mid = (lo + hi) / 2; lo = mid - 1; hi = mid + 1; }
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100].find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= 5) ?? 100;
+  const ticks = [];
+  for (let i = Math.floor(lo / step); i <= Math.ceil(hi / step); i += 1) ticks.push(i * step);
+  return { lo: ticks[0], hi: ticks.at(-1), ticks };
+}
+// Last weighing against the first one in the period, in whole 0.1 kg. Null with fewer than two.
+export function weightChange(weights) {
+  if (weights.length < 2) return null;
+  return { since: weights[0].day, kg: Math.round((weights.at(-1).weight_kg - weights[0].weight_kg) * 10) / 10 };
+}
 export function nameToEmail(name, domain) {
   const local = String(name).normalize('NFC').trim().toLowerCase()
     .replaceAll('æ', 'ae').replaceAll('ø', 'oe').replaceAll('å', 'aa').replace(/[^a-z0-9]/g, '');

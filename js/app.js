@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { watchForUpdates } from './update.js';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv } from './logic.js';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js';
 
 const demo = new URLSearchParams(location.search).has('demo');
 const db = await import(demo ? './backend-demo.js' : './backend-supabase.js');
@@ -361,11 +361,11 @@ async function rangeView() {
   };
   const paper = () => { document.getElementById('print').replaceChildren(report(name, from, to, byDay, days)); print(); };
   return el('div', { style: 'display:grid;gap:16px' },
-    el('div', { class: 'seg', role: 'group', 'aria-label': 'Periode' }, [7, 30, 90].map((n) => el('button', { 'aria-pressed': String(S.span === n), onclick: () => { S.span = n; draw(); } }, `${n} dage`))),
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Periode' }, [7, 30, 90, 365].map((n) => el('button', { 'aria-pressed': String(S.span === n), onclick: () => { S.span = n; draw(); } }, n === 365 ? '1 år' : `${n} dage`))),
     el('section', { class: 'card' }, el('h2', {}, 'Kalorier pr. dag'), used.length ? chart(rows, goal.kcal) : el('p', { class: 'muted' }, 'Intet tastet ind i perioden.'),
       el('div', { class: 'stats' }, el('div', {}, el('b', {}, fmt(avg('kcal'))), 'kcal i snit'), el('div', {}, el('b', {}, `${fmt(avg('protein'))} g`), 'protein i snit'), el('div', {}, el('b', {}, `${used.length} af ${S.span}`), 'dage tastet ind')),
       el('p', { class: 'muted' }, 'Snittet tæller kun dage, hvor der er tastet mad ind.')),
-    weights.length ? el('section', { class: 'card' }, el('h2', {}, 'Vægt'), el('table', {}, el('tbody', {}, [...weights].reverse().slice(0, 12).map((d) => el('tr', {}, el('td', {}, longDay(d.day)), el('td', {}, `${fmt(d.weight_kg, 1)} kg`)))))) : null,
+    weights.length ? el('section', { class: 'card' }, el('h2', {}, 'Vægt'), weightChart(weights, from, S.span), el('table', {}, el('tbody', {}, [...weights].reverse().slice(0, 12).map((d) => el('tr', {}, el('td', {}, longDay(d.day)), el('td', {}, `${fmt(d.weight_kg, 1)} kg`)))))) : el('section', { class: 'card' }, el('h2', {}, 'Vægt'), el('p', { class: 'muted' }, mine() ? 'Ingen vejning i perioden. Skriv din vægt under Dag, så kommer grafen her.' : 'Ingen vejning i perioden.')),
     used.length ? el('section', { class: 'card' }, el('h2', {}, 'Dag for dag'), el('table', {}, el('thead', {}, el('tr', {}, ['Dag', 'Mængde', 'kcal', 'Protein'].map((h) => el('th', {}, h)))),
       el('tbody', {}, [...used].reverse().map((r) => el('tr', {}, el('td', {}, el('button', { class: 'plain', style: 'padding-left:0;min-height:36px;white-space:nowrap', onclick: () => { S.day = r.day; go('dag'); } }, new Date(`${r.day}T12:00`).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }))), el('td', {}, amounts(r).replace(' og ', ' + ')), el('td', {}, fmt(r.kcal)), el('td', {}, `${fmt(r.protein)} g`)))))) : null,
     used.length ? el('section', { class: 'card' }, el('h2', {}, 'Dokumentation'), el('p', { class: 'muted' }, 'Alt i perioden med mængde i gram eller ml, tidspunkt, og hvornår det blev tastet ind eller rettet.'),
@@ -381,13 +381,43 @@ function chart(rows, goal) {
   for (let v = 0; v < max; v += tick) g.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v)));
   const every = rows.length <= 7 ? 1 : Math.ceil(rows.length / 5);
   rows.forEach((r, i) => {
-    const x = L + i * step; const w = Math.max(2, step * 0.7);
+    const x = L + i * step; const w = Math.max(Math.min(2, step), step * 0.7);
     if (r.kcal) g.append(svg('rect', { x: x + (step - w) / 2, y: y(r.kcal), width: w, height: y(0) - y(r.kcal), rx: Math.min(4, w / 3), fill: goal && r.kcal > goal ? 'var(--over)' : 'var(--main)' }));
     if (i % every === 0) g.append(svg('text', { x: x + step / 2, y: H, 'text-anchor': 'middle' }, new Date(`${r.day}T12:00`).toLocaleDateString('da-DK', rows.length <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'numeric' })));
     g.append(svg('rect', { class: 'hit-area', x, y: 0, width: step, height: H, onclick: () => { S.day = r.day; go('dag'); } }, svg('title', {}, `${longDay(r.day)}: ${fmt(r.kcal)} kcal`)));
   });
   if (goal) g.append(svg('line', { x1: L, x2: W, y1: y(goal), y2: y(goal), stroke: 'var(--fg)', 'stroke-dasharray': '5 4', 'pointer-events': 'none' }), svg('text', { x: W, y: y(goal) - 5, 'text-anchor': 'end' }, `mål ${fmt(goal)}`));
   return g;
+}
+// One point per weighing, placed by date; the line runs straight between weighings, so no values are invented.
+function weightChart(weights, from, span) {
+  const W = 340; const H = 180; const L = 40; const R = 8; const B = 22; const T = 8;
+  const { lo, hi, ticks } = weightScale(weights.map((d) => d.weight_kg));
+  const step = (W - L - R) / span;
+  const range = dayRange(from, addDays(from, span - 1)); const at = new Map(range.map((k, i) => [k, i]));
+  const x = (i) => L + (i + 0.5) * step;
+  const y = (v) => T + (H - B - T) * (1 - (v - lo) / (hi - lo));
+  const pts = weights.map((d) => ({ d, x: x(at.get(d.day)), y: y(d.weight_kg) }));
+  const date = (k) => new Date(`${k}T12:00`).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', ...(k.slice(0, 4) === dateKey().slice(0, 4) ? {} : { year: 'numeric' }) });
+  const change = weightChange(weights);
+  const last = weights.at(-1);
+  const text = !change ? `${fmt(last.weight_kg, 1)} kg den ${date(last.day)}. Vej dig igen for at se en udvikling.`
+    : change.kg === 0 ? `Samme vægt som ${date(change.since)}` : `${fmt(Math.abs(change.kg), 1)} kg ${change.kg < 0 ? 'mindre' : 'mere'} end ${date(change.since)}`;
+  const picked = el('p', { class: 'muted', role: 'status' }, 'Tryk på et punkt for at se dato og vægt.');
+  const ring = svg('circle', { r: 7, fill: 'none', stroke: 'var(--fg)', 'stroke-width': 2, visibility: 'hidden' });
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H + 4}`, class: 'chart', role: 'img', 'aria-label': `Vægt. ${text}. De seneste vejninger står i listen nedenfor.`, style: 'cursor:pointer', onclick: (ev) => {
+    const box = g.getBoundingClientRect(); const px = ((ev.clientX - box.left) / box.width) * W;
+    const p = pts.reduce((a, b) => (Math.abs(b.x - px) < Math.abs(a.x - px) ? b : a));
+    ring.setAttribute('cx', p.x); ring.setAttribute('cy', p.y); ring.setAttribute('visibility', 'visible');
+    picked.textContent = `${longDay(p.d.day)}: ${fmt(p.d.weight_kg, 1)} kg`;
+  } });
+  for (const v of ticks) g.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v, 1)));
+  const every = span <= 7 ? 1 : Math.ceil(span / 5);
+  range.forEach((k, i) => { if (i % every === 0) g.append(svg('text', { x: Math.max(x(i), L + 8), y: H, 'text-anchor': 'middle' }, new Date(`${k}T12:00`).toLocaleDateString('da-DK', span <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'numeric' }))); });
+  if (pts.length > 1) g.append(svg('polyline', { points: pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), fill: 'none', stroke: 'var(--main)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  for (const p of pts) g.append(svg('circle', { class: 'weigh-point', cx: p.x, cy: p.y, r: pts.length > 60 ? 2 : 4, fill: 'var(--main)' }));
+  g.append(ring);
+  return el('div', { style: 'display:grid;gap:8px' }, g, el('p', { style: 'font-weight:600' }, text), picked);
 }
 function report(name, from, to, byDay, days) {
   const meal = Object.fromEntries(MEALS);

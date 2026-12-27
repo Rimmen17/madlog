@@ -86,3 +86,16 @@ test('shop products: unit and order', () => {
   const o = L.sortShop([{ code: '1', product_name: 'Skyr', unique_scans_n: 900 }, { code: '571', product_name: 'Skyr vanilje' }, { code: '572', product_name: 'Andet' }], 'skyr');
   assert.deepEqual(o.map((x) => x.code), ['571', '1', '572']);
 });
+test('weight chart axis holds every value and stays readable', () => {
+  for (const v of [[82.5], [82.4, 82.6], [80, 95.3], [20, 400], [100, 104.5], [70, 72]]) {
+    const s = L.weightScale(v);
+    assert.ok(s.lo <= Math.min(...v) && s.hi >= Math.max(...v) && s.hi - s.lo >= 2, String(v));
+    assert.ok(s.ticks.length >= 3 && s.ticks.length <= 6, `${v}: ${s.ticks}`);
+  }
+});
+test('weight change is last against first', () => {
+  const w = (day, weight_kg) => ({ day, weight_kg });
+  assert.equal(L.weightChange([w('2026-12-01', 80)]), null);
+  assert.deepEqual(L.weightChange([w('2026-12-01', 82.3), w('2026-12-10', 84), w('2026-12-27', 81.1)]), { since: '2026-12-01', kg: -1.2 });
+  assert.equal(L.weightChange([w('2026-12-01', 80), w('2026-12-02', 80)]).kg, 0);
+});

@@ -1,6 +1,6 @@
 // Demo (?demo in the address): made-up data on this device only. Logins Christian or Nicolai, password demo123.
 import { addDays, dateKey } from './logic.js';
-const KEY = 'madlog-demo2';
+const KEY = 'madlog-demo3';
 const people = [{ id: 'c', name: 'Christian' }, { id: 'n', name: 'Nicolai' }];
 let me = null; let db;
 const uid = () => crypto.randomUUID();
@@ -18,7 +18,7 @@ function seed() {
     if (b) add('c', b, '18:30', 'aftensmad', 'Kylling (demo)', 200 + b * 20, 150, 28, 0, 4, 0);
   }
   add('n', 0, '08:15', 'morgenmad', 'Skyr (demo)', 250, 62, 11, 4, 0.2, 0);
-  return { entries: E, days: [{ owner: 'c', day: addDays(dateKey(), -3), water_ml: 1500, weight_kg: 100, note: '' }], goals: { c: { kcal: 2400, protein: 160, carb: 250, fat: 80, water_ml: 2500 } }, items: [] };
+  return { entries: E, days: [[200, 104.5], [120, 103], [60, 102.2], [25, 101.4], [18, 101.8], [11, 100.6], [5, 100.9], [3, 100]].map(([back, kg]) => ({ owner: 'c', day: addDays(dateKey(), -back), water_ml: back === 3 ? 1500 : 0, weight_kg: kg, note: '' })), goals: { c: { kcal: 2400, protein: 160, carb: 250, fat: 80, water_ml: 2500 } }, items: [] };
 }
 export async function init() {
   db = JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed();
