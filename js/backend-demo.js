@@ -1,0 +1,57 @@
+// Demo (?demo in the address): made-up data on this device only. Logins Christian or Nicolai, password demo123.
+import { addDays, dateKey } from './logic.js';
+const KEY = 'madlog-demo';
+const people = [{ id: 'c', name: 'Christian' }, { id: 'n', name: 'Nicolai' }];
+let me = null; let db;
+const uid = () => crypto.randomUUID();
+const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+const between = (rows, owner, from, to) => rows.filter((r) => r.owner === owner && r.day >= from && r.day <= to);
+
+function seed() {
+  const E = [];
+  const add = (owner, back, time, meal, name, grams, kcal, protein, carb, fat, fiber) => E.push({ id: uid(), owner, day: addDays(dateKey(), -back), time, meal, name, grams, kcal, protein, carb, fat, fiber, sugar: null, salt: null, ref: 'demo', created_at: new Date().toISOString(), edited_at: null });
+  for (let b = 0; b < 9; b += 1) {
+    if (b === 4) continue;
+    add('c', b, '07:40', 'morgenmad', 'Havregryn (demo)', 60 + b * 5, 370, 13, 58, 7, 10);
+    add('c', b, '12:10', 'frokost', 'Rugbrød (demo)', 110, 210, 6, 39, 2, 8);
+    if (b) add('c', b, '18:30', 'aftensmad', 'Kylling (demo)', 200 + b * 20, 150, 28, 0, 4, 0);
+  }
+  add('n', 0, '08:15', 'morgenmad', 'Skyr (demo)', 250, 62, 11, 4, 0.2, 0);
+  return { entries: E, days: [{ owner: 'c', day: addDays(dateKey(), -3), water_ml: 1500, weight_kg: 100, note: '' }], goals: { c: { kcal: 2400, protein: 160, carb: 250, fat: 80, water_ml: 2500 } }, items: [] };
+}
+export async function init() {
+  db = JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed();
+  save();
+}
+const session = () => { me = people.find((p) => p.id === localStorage.getItem(`${KEY}-me`)) ?? null; return me && { me, people }; };
+export const getSession = async () => session();
+export async function signIn(name, password) {
+  const p = people.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+  if (!p || password !== 'demo123') throw new Error('Forkert navn eller adgangskode');
+  localStorage.setItem(`${KEY}-me`, p.id);
+  return session();
+}
+export async function signOut() { localStorage.removeItem(`${KEY}-me`); }
+export const entries = async (o, f, t) => between(db.entries, o, f, t).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+export async function saveEntry(e) {
+  const old = db.entries.find((x) => x.id === e.id);
+  if (old) { if (old.owner !== me.id) throw new Error('Ikke din'); Object.assign(old, e, { edited_at: new Date().toISOString() }); }
+  else await addEntries([e]);
+  save();
+}
+export async function addEntries(list) {
+  for (const e of list) db.entries.push({ ...e, id: uid(), owner: me.id, created_at: new Date().toISOString(), edited_at: null });
+  save();
+}
+export async function deleteEntry(id) { db.entries = db.entries.filter((e) => e.id !== id || e.owner !== me.id); save(); }
+export const days = async (o, f, t) => between(db.days, o, f, t).sort((a, b) => a.day.localeCompare(b.day));
+export async function saveDay(day, fields) {
+  let d = db.days.find((x) => x.owner === me.id && x.day === day);
+  if (!d) db.days.push(d = { owner: me.id, day, water_ml: 0, weight_kg: null, note: '' });
+  Object.assign(d, fields); save();
+}
+export const goals = async (o) => db.goals[o] ?? {};
+export async function saveGoals(f) { db.goals[me.id] = f; save(); }
+export const items = async () => db.items;
+export async function saveItem(f) { db.items.push({ ...f, id: uid(), owner: me.id }); save(); }
+export async function deleteItem(id) { db.items = db.items.filter((i) => i.id !== id || i.owner !== me.id); save(); }

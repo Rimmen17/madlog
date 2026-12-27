@@ -1,0 +1,434 @@
+import { config } from './config.js';
+import { watchForUpdates } from './update.js';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, searchFoods, rowToFood, offToFood, frequentFoods, isBarcode, fmt, toCsv } from './logic.js';
+
+const demo = new URLSearchParams(location.search).has('demo');
+const db = await import(demo ? './backend-demo.js' : './backend-supabase.js');
+const app = document.getElementById('app');
+const sheet = document.getElementById('sheet');
+const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
+let foods = []; let own = []; let history = []; let drawNo = 0; let stopScan = null;
+
+// Text always goes in as text, never as HTML: product names come from outside.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'class') n.className = v;
+    else if (k === 'style') n.style.cssText = v;
+    else if (k in n && typeof v !== 'string') n[k] = v;
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.flat().filter((x) => x != null && x !== false));
+  return n;
+}
+function svg(tag, props = {}, ...kids) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith('on') ? n.addEventListener(k.slice(2), v) : n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+}
+let toastTimer;
+function toast(text) {
+  const t = document.getElementById('toast');
+  (sheet.open ? sheet : document.body).append(t); // an open dialog covers everything outside it
+  t.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.textContent = ''; }, 4000);
+}
+// Runs a save with the button locked, so a double tap cannot save twice. Failure keeps the form as it is.
+async function busy(button, work) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try { await work(); } catch (e) { console.error(e); toast('Ikke gemt. Tjek forbindelsen og prøv igen.'); } finally { button.disabled = false; }
+}
+const mine = () => S.who === S.me.id;
+const nameOf = (id) => S.people.find((p) => p.id === id)?.name ?? '';
+const longDay = (k) => new Date(`${k}T12:00`).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' });
+const dayLabel = (k) => (k === dateKey() ? 'I dag' : k === addDays(dateKey(), -1) ? 'I går' : longDay(k));
+const clean = (e) => ({ day: e.day, time: e.time.slice(0, 5), meal: e.meal, name: e.name, grams: e.grams, ref: e.ref ?? null, ...Object.fromEntries(NUTRIENTS.map((n) => [n, e[n] ?? null])) });
+
+// ---------- login ----------
+function showLogin() {
+  sheet.close();
+  const err = el('p', { class: 'error', role: 'alert' });
+  const name = el('input', { autocomplete: 'username', autocapitalize: 'words', required: true });
+  const pass = el('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const go = el('button', { class: 'primary', type: 'submit' }, 'Log ind');
+  app.replaceChildren(el('form', { class: 'login', onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true; err.textContent = '';
+    try { await enter(await db.signIn(name.value, pass.value)); } catch (e) { err.textContent = e.message; } finally { go.disabled = false; }
+  } },
+  el('img', { src: 'icons/icon-192.png', alt: '' }), el('h1', {}, 'Madlog'),
+  el('p', { class: 'muted' }, demo ? 'Demo: Christian eller Nicolai, kode demo123.' : 'Log ind med samme navn og kode som på The Rimmens.'),
+  el('label', {}, 'Navn', name), el('label', {}, 'Adgangskode', pass), err, go));
+}
+async function enter(session) {
+  S.me = session.me; S.people = session.people;
+  S.who = S.me.id;
+  db.items().then((r) => { own = r; }).catch(console.error);
+  await draw();
+}
+
+// ---------- shell ----------
+async function draw() {
+  const no = ++drawNo;
+  try {
+    const view = await { dag: dayView, overblik: rangeView, maal: goalsView }[S.view]();
+    if (no !== drawNo) return; // a newer draw has started
+    app.replaceChildren(header(), view, tabs());
+  } catch (e) {
+    if (no !== drawNo) return;
+    console.error(e);
+    app.replaceChildren(header(), el('div', { class: 'card' }, el('p', {}, 'Kunne ikke hente dagbogen. Tjek forbindelsen.'), el('button', { onclick: draw }, 'Prøv igen')), tabs());
+  }
+}
+const go = (view) => { S.view = view; draw(); scrollTo(0, 0); };
+function header() {
+  return el('header', { class: 'row between' }, el('h1', {}, 'Madlog'),
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Hvis dagbog' }, S.people.map((p) => el('button', { 'aria-pressed': String(p.id === S.who), onclick: () => { S.who = p.id; draw(); } }, p.name))));
+}
+function tabs() {
+  const tab = (id, label) => el('button', { 'aria-current': S.view === id ? 'page' : null, onclick: () => go(id) }, label);
+  return el('nav', { class: 'tabs', 'aria-label': 'Sider' }, tab('dag', 'Dag'), tab('overblik', 'Overblik'),
+    el('button', { class: 'primary', onclick: () => { S.who = S.me.id; if (S.view !== 'dag') { S.view = 'dag'; S.day = dateKey(); } draw(); openAdd(); } }, 'Tilføj mad'), tab('maal', 'Mål'));
+}
+const bar = (value, goal, color) => el('div', { class: 'bar' }, el('i', { style: `width:${goal ? Math.min(100, (value / goal) * 100) : 0}%;--c:${color}` }));
+
+// ---------- day ----------
+async function dayView() {
+  const [list, days, goal] = await Promise.all([db.entries(S.who, S.day, S.day), db.days(S.who, S.day, S.day), db.goals(S.who)]);
+  const sum = totals(list);
+  const day = days[0] ?? { water_ml: 0, weight_kg: null, note: '' };
+  const left = goal.kcal ? goal.kcal - sum.kcal : null;
+  const picker = el('input', { type: 'date', value: S.day, 'aria-label': 'Vælg dag', onchange: () => { if (picker.value) { S.day = picker.value; draw(); } } });
+  const move = (n) => () => { S.day = addDays(S.day, n); draw(); };
+  const macro = (label, key, color) => el('div', {}, el('span', {}, label), el('b', {}, `${fmt(sum[key])}${goal[key] ? ` / ${fmt(goal[key])}` : ''} g`), goal[key] ? bar(sum[key], goal[key], `var(--${color})`) : null);
+  return el('div', { style: 'display:grid;gap:16px' },
+    el('div', { class: 'daynav' }, el('button', { 'aria-label': 'Dagen før', onclick: move(-1) }, '‹'),
+      el('div', { class: 'date' }, el('h2', {}, dayLabel(S.day)), S.day >= addDays(dateKey(), -1) && S.day <= dateKey() ? el('span', { class: 'muted' }, longDay(S.day)) : null, picker),
+      el('button', { 'aria-label': 'Dagen efter', onclick: move(1) }, '›')),
+    el('section', { class: 'readout', 'aria-label': 'Dagens tal' },
+      el('div', { class: 'row between' }, el('div', { class: 'big' }, fmt(sum.kcal), el('small', {}, 'kcal')),
+        left == null ? el('div', { class: 'side' }, mine() ? 'Intet mål sat' : '') : el('div', { class: `side ${left < 0 ? 'over' : ''}` }, el('b', {}, fmt(Math.abs(left))), left < 0 ? 'over målet' : `tilbage af ${fmt(goal.kcal)}`)),
+      goal.kcal ? bar(sum.kcal, goal.kcal, left < 0 ? '#FF9C8F' : 'currentColor') : null,
+      el('div', { class: 'macros' }, macro('Protein', 'protein', 'protein'), macro('Kulhydrat', 'carb', 'carb'), macro('Fedt', 'fat', 'fat')),
+      el('p', { style: 'color:var(--readout-dim);font-size:.88rem' }, `${fmt(sum.grams)} g mad i alt, ${fmt(sum.fiber)} g kostfibre, ${fmt(sum.sugar)} g sukker, ${fmt(sum.salt, 1)} g salt`)),
+    MEALS.map(([id, label]) => mealCard(id, label, list.filter((e) => e.meal === id))),
+    extras(day, goal));
+}
+function mealCard(id, label, list) {
+  if (!mine() && !list.length) return null;
+  const copy = el('button', { class: 'plain', onclick: () => busy(copy, async () => {
+    const from = addDays(S.day, -1);
+    const old = (await db.entries(S.me.id, from, from)).filter((e) => e.meal === id);
+    if (!old.length) return toast(`Ingen ${label.toLowerCase()} dagen før`);
+    await db.addEntries(old.map((e) => ({ ...clean(e), day: S.day })));
+    toast(`${old.length} kopieret. Ret grammene, hvis de er anderledes.`);
+    history = []; await draw();
+  }) }, 'Kopiér dagen før');
+  return el('section', { class: 'card meal' },
+    el('div', { class: 'row between' }, el('h2', {}, label), el('span', { class: 'muted num' }, list.length ? `${fmt(totals(list).kcal)} kcal` : '')),
+    list.length ? el('ul', { class: 'lines' }, list.map((e) => {
+      const inside = [el('span', { class: 'g' }, `${fmt(e.grams, 1)} g`), el('span', { class: 'what' }, e.name, el('small', {}, `kl. ${e.time.slice(0, 5)}${e.edited_at ? ', rettet' : ''}`)), el('span', { class: 'k' }, `${fmt(amountOf(e, 'kcal'))} kcal`)];
+      return el('li', {}, mine() ? el('button', { class: 'line', onclick: () => openWeigh(e, e) }, inside) : el('div', { class: 'line' }, inside));
+    })) : null,
+    mine() ? el('div', { class: 'row between' }, el('button', { class: 'plain', onclick: () => openAdd(id) }, 'Tilføj'), list.length ? null : copy) : null);
+}
+function extras(day, goal) {
+  if (!mine()) {
+    if (!day.water_ml && !day.weight_kg && !day.note) return null;
+    return el('section', { class: 'card' }, day.water_ml ? el('p', {}, `Vand: ${fmt(day.water_ml / 1000, 2)} liter`) : null, day.weight_kg ? el('p', {}, `Vægt: ${fmt(day.weight_kg, 1)} kg`) : null, day.note ? el('p', {}, day.note) : null);
+  }
+  const at = S.day; // the day these fields belong to, also if the view moves on while saving
+  const water = (ml) => (ev) => busy(ev.currentTarget, async () => { await db.saveDay(at, { water_ml: Math.min(20000, Math.max(0, day.water_ml + ml)) }); await draw(); });
+  const weight = el('input', { inputmode: 'decimal', value: day.weight_kg == null ? '' : String(day.weight_kg).replace('.', ','), 'aria-label': 'Vægt i kg' });
+  const note = el('textarea', { rows: 2, maxLength: 500, 'aria-label': 'Note til dagen' });
+  note.value = day.note;
+  const save = el('button', { onclick: () => {
+    const kg = parseNum(weight.value);
+    if (kg != null && !(kg >= 20 && kg <= 400)) return toast('Skriv vægten i kg, for eksempel 82,5');
+    return busy(save, async () => { await db.saveDay(at, { weight_kg: kg, note: note.value.trim() }); toast('Gemt'); });
+  } }, 'Gem vægt og note');
+  return el('section', { class: 'card' },
+    el('div', { class: 'row between' }, el('h2', {}, 'Vand'), el('span', { class: 'num' }, `${fmt(day.water_ml / 1000, 2)}${goal.water_ml ? ` af ${fmt(goal.water_ml / 1000, 2)}` : ''} liter`)),
+    goal.water_ml ? bar(day.water_ml, goal.water_ml, 'var(--water)') : null,
+    el('div', { class: 'row' }, el('button', { class: 'grow', onclick: water(250) }, '+ 2,5 dl'), el('button', { class: 'grow', onclick: water(500) }, '+ 5 dl'), el('button', { 'aria-label': 'Fjern 2,5 dl vand', disabled: !day.water_ml, onclick: water(-250) }, '− 2,5 dl')),
+    el('label', {}, 'Vægt (kg)', weight), el('label', {}, 'Note til dagen', note), save);
+}
+
+// ---------- add: find food ----------
+function openSheet(title, ...kids) {
+  stopScan?.();
+  document.body.append(document.getElementById('toast'));
+  sheet.replaceChildren(el('div', { class: 'sheet' }, el('div', { class: 'row between' }, el('h2', { id: 'sheet-title' }, title), el('button', { onclick: () => sheet.close() }, 'Luk')), ...kids));
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop = 0;
+}
+sheet.addEventListener('close', () => { stopScan?.(); document.body.append(document.getElementById('toast')); });
+
+async function offSearch(q) {
+  const url = new URL('https://search.openfoodfacts.org/search');
+  url.search = new URLSearchParams({ q, langs: 'da,en', page_size: '40', fields: 'code,product_name,product_name_da,brands,nutriments,serving_quantity' });
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`OFF ${res.status}`);
+  const hits = (await res.json()).hits ?? [];
+  const danish = (p) => (String(p.code).startsWith('57') ? 0 : 1); // 57 = Danish barcodes first
+  return hits.sort((a, b) => danish(a) - danish(b)).map(offToFood).filter(Boolean).slice(0, 25);
+}
+async function offBarcode(code) {
+  const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}?fields=code,product_name,product_name_da,brands,nutriments,serving_quantity`, { signal: AbortSignal.timeout(10000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`OFF ${res.status}`);
+  const data = await res.json();
+  return data.status === 1 ? offToFood({ ...data.product, code }) : null;
+}
+async function openAdd(meal) {
+  const list = el('ul', { class: 'hits' });
+  const status = el('p', { class: 'muted', role: 'status' });
+  const input = el('input', { type: 'search', enterkeyhint: 'search', placeholder: 'Søg mad eller skriv stregkode', 'aria-label': 'Søg mad eller skriv stregkode', autocomplete: 'off' });
+  const more = el('button', {}, 'Søg i butiksvarer');
+  let searchNo = 0;
+  const show = (items) => list.replaceChildren(...items.map((f) => el('li', {}, el('button', { class: 'hit', onclick: () => openWeigh(f, null, meal) },
+    el('span', {}, f.name, el('small', {}, f.source)), el('span', { class: 'muted num' }, `${fmt(f.kcal)} kcal/100 g`)))));
+  const local = () => [...own.map((f) => ({ ...f, ref: `own:${f.id}`, source: `Egen vare, ${nameOf(f.owner)}` })), ...foods];
+  const type = () => {
+    searchNo += 1;
+    const q = input.value.trim();
+    more.hidden = !q;
+    more.textContent = isBarcode(q) ? 'Slå stregkoden op' : 'Søg i butiksvarer';
+    if (!q) { const often = frequentFoods(history); show(often); status.textContent = often.length ? 'Det, du oftest spiser' : 'Søg efter det, du har spist.'; return; }
+    const hits = searchFoods(local(), q);
+    show(hits);
+    status.textContent = hits.length || isBarcode(q) ? '' : 'Ikke på listen. Prøv butiksvarer, eller opret varen selv.';
+  };
+  const online = async (code) => {
+    const q = input.value.trim().replace(/\s+/g, ' ');
+    const no = ++searchNo;
+    status.textContent = 'Søger…';
+    try {
+      if (code || isBarcode(q)) {
+        const c = code ?? q.replace(/\s/g, '');
+        const f = await offBarcode(c);
+        if (no !== searchNo || !sheet.open) return;
+        if (f) return openWeigh(f, null, meal);
+        status.textContent = `Stregkoden ${c} findes ikke i databasen eller mangler kalorier. Opret varen selv fra pakken.`;
+      } else {
+        const hits = await offSearch(q);
+        if (no !== searchNo) return;
+        show(hits);
+        status.textContent = hits.length ? 'Fra Open Food Facts. Tallene er tastet af brugere, så sammenlign med pakken.' : 'Ingen butiksvarer fundet. Opret varen selv.';
+      }
+    } catch (e) { console.error(e); if (no === searchNo) status.textContent = 'Butiksvarer svarer ikke lige nu. Prøv igen, eller opret varen selv.'; }
+  };
+  input.addEventListener('input', type);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && input.value.trim()) { e.preventDefault(); online(); } });
+  more.addEventListener('click', () => online());
+  const camera = el('div', {});
+  const scan = el('button', { class: 'grow', onclick: () => busy(scan, () => startScan(camera, (code) => { input.value = code; type(); online(code); })) }, 'Scan stregkode');
+  openSheet('Tilføj mad', input, el('div', { class: 'row' }, scan, el('button', { class: 'grow', onclick: () => openCreate(input.value.trim(), meal) }, 'Opret vare')), camera, more, status, list,
+    el('p', { class: 'muted' }, '© Fødevaredata (frida.fooddata.dk), version 5.5, november 2025, DTU Fødevareinstituttet. Butiksvarer: Open Food Facts (ODbL).'));
+  type();
+  input.focus();
+  if (!history.length) {
+    try { history = await db.entries(S.me.id, addDays(dateKey(), -60), dateKey()); if (!input.value) type(); } catch (e) { console.error(e); }
+  }
+}
+async function startScan(box, found) {
+  stopScan?.();
+  const video = el('video', { playsInline: true, muted: true });
+  box.replaceChildren(video, el('p', { class: 'muted' }, 'Hold stregkoden vandret foran kameraet.'));
+  let done = false; let controls;
+  const stop = () => { done = true; controls?.stop(); box.replaceChildren(); stopScan = null; };
+  stopScan = stop;
+  try {
+    const { BrowserMultiFormatReader } = await import('https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
+    if (done) return;
+    controls = await new BrowserMultiFormatReader().decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (result) => {
+      const code = result?.getText();
+      if (!done && code && isBarcode(code)) { stop(); found(code); }
+    });
+    if (done) controls.stop(); // closed while the camera was starting
+  } catch (e) {
+    console.error(e); if (!done) stop();
+    toast(e?.name === 'NotAllowedError' ? 'Kameraet er ikke tilladt. Skriv tallene under stregkoden i stedet.' : 'Kameraet kunne ikke startes. Skriv tallene under stregkoden i stedet.');
+  }
+}
+
+// ---------- add or edit: weigh ----------
+function openWeigh(food, entry, meal) {
+  const now = timeKey();
+  const time = el('input', { type: 'time', required: true, value: entry ? entry.time.slice(0, 5) : now });
+  const day = el('input', { type: 'date', required: true, value: entry ? entry.day : S.day });
+  const mealSel = el('select', {}, MEALS.map(([id, label]) => el('option', { value: id }, label)));
+  mealSel.value = entry?.meal ?? meal ?? mealForTime(now);
+  const grams = el('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0', 'aria-label': 'Gram', value: entry ? String(entry.grams).replace('.', ',') : '' });
+  const facts = el('dl', { class: 'facts' });
+  const show = () => {
+    const g = parseNum(grams.value);
+    const fact = (label, n, unit) => el('div', {}, el('dt', {}, label), el('dd', {}, food[n] == null ? 'ukendt' : `${fmt(((food[n] ?? 0) * (g || 0)) / 100, n === 'kcal' ? 0 : 1)}${unit}`));
+    facts.replaceChildren(fact('kcal', 'kcal', ''), fact('Protein', 'protein', ' g'), fact('Kulhydrat', 'carb', ' g'), fact('Fedt', 'fat', ' g'));
+  };
+  grams.addEventListener('input', show);
+  const quick = [...new Set([food.portion, 50, 100, 150, 200].filter(Boolean))];
+  const save = el('button', { class: 'primary', type: 'submit' }, entry ? 'Gem ændring' : 'Gem i dagbogen');
+  const form = el('form', { class: 'sheet', style: 'padding:0', novalidate: true, onsubmit: (ev) => {
+    ev.preventDefault();
+    const g = parseNum(grams.value);
+    if (!(g > 0 && g <= 10000)) { toast('Skriv, hvor mange gram det vejede'); grams.focus(); return; }
+    if (!day.value || !time.value) { toast('Vælg dag og tidspunkt'); return; }
+    busy(save, async () => {
+      const row = clean({ ...food, grams: g, day: day.value, time: time.value, meal: mealSel.value });
+      await db.saveEntry(entry ? { id: entry.id, ...row } : row);
+      history = []; S.day = day.value; sheet.close(); toast(`${fmt(g, 1)} g gemt`); await draw();
+    });
+  } },
+  el('p', {}, el('b', { style: 'overflow-wrap:anywhere' }, food.name), el('span', { class: 'muted', style: 'display:block' }, `${fmt(food.kcal)} kcal pr. 100 g`)),
+  el('div', { class: 'weigh' }, el('div', { class: 'in' }, grams, el('span', {}, 'g')),
+    el('div', { class: 'chips' }, quick.map((q) => el('button', { type: 'button', onclick: () => { grams.value = String(q).replace('.', ','); show(); } }, q === food.portion ? `${fmt(q, 1)} g ${food.source === 'Brugt før' ? 'sidst' : 'portion'}` : `${q} g`))), facts),
+  el('label', {}, 'Måltid', mealSel), el('div', { class: 'grid2' }, el('label', {}, 'Dag', day), el('label', {}, 'Tidspunkt', time)), save, entry ? removeButton(entry) : null);
+  show();
+  openSheet(entry ? 'Ret' : 'Hvor meget vejede det?', form);
+  grams.focus();
+  if (entry) grams.select();
+}
+// Two taps to delete.
+function twoTap(label, work) {
+  let armed = false;
+  const b = el('button', { type: 'button', class: 'danger', onclick: () => {
+    if (!armed) { armed = true; b.textContent = 'Tryk igen for at slette'; setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+    busy(b, work);
+  } }, label);
+  return b;
+}
+const removeButton = (e) => twoTap('Slet', async () => { await db.deleteEntry(e.id); history = []; sheet.close(); toast('Slettet'); await draw(); });
+
+function openCreate(name, meal) {
+  const field = (label, required) => { const i = el('input', { inputmode: 'decimal', autocomplete: 'off' }); return { i, label: el('label', {}, label, i), required }; };
+  const title = el('input', { value: isBarcode(name) ? '' : name, maxLength: 120 });
+  const F = { kcal: field('Kalorier (kcal)', true), protein: field('Protein (g)'), carb: field('Kulhydrat (g)'), fat: field('Fedt (g)'), fiber: field('Kostfibre (g)'), sugar: field('Heraf sukker (g)'), salt: field('Salt (g)'), portion: field('En portion (g)') };
+  const save = el('button', { class: 'primary', type: 'submit' }, 'Gem vare');
+  openSheet('Opret vare', el('form', { class: 'sheet', style: 'padding:0', novalidate: true, onsubmit: (ev) => {
+    ev.preventDefault();
+    const out = { name: title.value.trim() };
+    if (!out.name) return toast('Giv varen et navn');
+    for (const [k, f] of Object.entries(F)) {
+      out[k] = parseNum(f.i.value);
+      const max = { kcal: 950, portion: 10000 }[k] ?? 100;
+      if ((f.required && out[k] == null) || Number.isNaN(out[k]) || out[k] > max || (k === 'portion' && out[k] === 0)) { toast(`Tjek feltet ${f.label.firstChild.textContent}`); f.i.focus(); return undefined; }
+    }
+    return busy(save, async () => { await db.saveItem(out); own = await db.items(); openWeigh({ ...out, source: 'Egen vare' }, null, meal); });
+  } }, el('p', { class: 'muted' }, 'Skriv tallene pr. 100 g fra pakken. Kun navn og kalorier skal udfyldes. Varen kan bruges af jer begge.'),
+  el('label', {}, 'Navn', title), el('div', { class: 'grid2' }, Object.values(F).map((f) => f.label)), save));
+  title.focus();
+}
+
+// ---------- overview ----------
+async function rangeView() {
+  const to = dateKey(); const from = addDays(to, 1 - S.span);
+  const [list, days, goal] = await Promise.all([db.entries(S.who, from, to), db.days(S.who, from, to), db.goals(S.who)]);
+  const byDay = Map.groupBy ? Map.groupBy(list, (e) => e.day) : list.reduce((m, e) => m.set(e.day, [...(m.get(e.day) ?? []), e]), new Map());
+  const rows = dayRange(from, to).map((k) => ({ day: k, n: byDay.get(k)?.length ?? 0, ...totals(byDay.get(k) ?? []) }));
+  const used = rows.filter((r) => r.n);
+  const avg = (k) => (used.length ? used.reduce((a, r) => a + r[k], 0) / used.length : 0);
+  const weights = days.filter((d) => d.weight_kg);
+  const name = nameOf(S.who);
+  const file = () => {
+    const a = el('a', { href: URL.createObjectURL(new Blob([toCsv(list, name)], { type: 'text/csv;charset=utf-8' })), download: `madlog-${name.toLowerCase()}-${from}-til-${to}.csv` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  const paper = () => { document.getElementById('print').replaceChildren(report(name, from, to, byDay, days)); print(); };
+  return el('div', { style: 'display:grid;gap:16px' },
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Periode' }, [7, 30, 90].map((n) => el('button', { 'aria-pressed': String(S.span === n), onclick: () => { S.span = n; draw(); } }, `${n} dage`))),
+    el('section', { class: 'card' }, el('h2', {}, 'Kalorier pr. dag'), used.length ? chart(rows, goal.kcal) : el('p', { class: 'muted' }, 'Intet tastet ind i perioden.'),
+      el('div', { class: 'stats' }, el('div', {}, el('b', {}, fmt(avg('kcal'))), 'kcal i snit'), el('div', {}, el('b', {}, `${fmt(avg('protein'))} g`), 'protein i snit'), el('div', {}, el('b', {}, `${used.length} af ${S.span}`), 'dage tastet ind')),
+      el('p', { class: 'muted' }, 'Snittet tæller kun dage, hvor der er tastet mad ind.')),
+    weights.length ? el('section', { class: 'card' }, el('h2', {}, 'Vægt'), el('table', {}, el('tbody', {}, [...weights].reverse().slice(0, 12).map((d) => el('tr', {}, el('td', {}, longDay(d.day)), el('td', {}, `${fmt(d.weight_kg, 1)} kg`)))))) : null,
+    used.length ? el('section', { class: 'card' }, el('h2', {}, 'Dag for dag'), el('table', {}, el('thead', {}, el('tr', {}, ['Dag', 'Gram', 'kcal', 'Protein'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, [...used].reverse().map((r) => el('tr', {}, el('td', {}, el('button', { class: 'plain', style: 'padding-left:0;min-height:36px', onclick: () => { S.day = r.day; go('dag'); } }, new Date(`${r.day}T12:00`).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }))), el('td', {}, fmt(r.grams)), el('td', {}, fmt(r.kcal)), el('td', {}, `${fmt(r.protein)} g`)))))) : null,
+    used.length ? el('section', { class: 'card' }, el('h2', {}, 'Dokumentation'), el('p', { class: 'muted' }, 'Alt i perioden med gram, tidspunkt, og hvornår det blev tastet ind eller rettet.'),
+      el('div', { class: 'row' }, el('button', { class: 'grow', onclick: file }, 'Hent til Excel'), el('button', { class: 'grow', onclick: paper }, 'Print eller PDF'))) : null);
+}
+function chart(rows, goal) {
+  const W = 340; const H = 180; const L = 36; const B = 22;
+  const max = Math.max(goal ?? 0, ...rows.map((r) => r.kcal)) * 1.1 || 1;
+  const step = (W - L) / rows.length;
+  const y = (v) => (H - B) * (1 - v / max) + 4;
+  const tick = max > 6000 ? 2000 : max > 1500 ? 1000 : 500;
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H + 4}`, class: 'chart', role: 'img', 'aria-label': `Kalorier pr. dag de sidste ${rows.length} dage. Tallene står i tabellen nedenfor.` });
+  for (let v = 0; v < max; v += tick) g.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v)));
+  const every = rows.length <= 7 ? 1 : Math.ceil(rows.length / 5);
+  rows.forEach((r, i) => {
+    const x = L + i * step; const w = Math.max(2, step * 0.7);
+    if (r.kcal) g.append(svg('rect', { x: x + (step - w) / 2, y: y(r.kcal), width: w, height: y(0) - y(r.kcal), rx: Math.min(4, w / 3), fill: goal && r.kcal > goal ? 'var(--over)' : 'var(--main)' }));
+    if (i % every === 0) g.append(svg('text', { x: x + step / 2, y: H, 'text-anchor': 'middle' }, new Date(`${r.day}T12:00`).toLocaleDateString('da-DK', rows.length <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'numeric' })));
+    g.append(svg('rect', { class: 'hit-area', x, y: 0, width: step, height: H, onclick: () => { S.day = r.day; go('dag'); } }, svg('title', {}, `${longDay(r.day)}: ${fmt(r.kcal)} kcal`)));
+  });
+  if (goal) g.append(svg('line', { x1: L, x2: W, y1: y(goal), y2: y(goal), stroke: 'var(--fg)', 'stroke-dasharray': '5 4', 'pointer-events': 'none' }), svg('text', { x: W, y: y(goal) - 5, 'text-anchor': 'end' }, `mål ${fmt(goal)}`));
+  return g;
+}
+function report(name, from, to, byDay, days) {
+  const meal = Object.fromEntries(MEALS);
+  return el('div', {}, el('h1', {}, `Maddagbog, ${name}`), el('p', {}, `${longDay(from)} til ${longDay(to)} ${to.slice(0, 4)}. Udskrevet ${longDay(dateKey())} kl. ${timeKey()}.`),
+    [...byDay].map(([k, list]) => {
+      const t = totals(list); const d = days.find((x) => x.day === k);
+      const cells = (e, a) => [`${fmt(e.grams, 1)}`, fmt(a('kcal')), fmt(a('protein'), 1), fmt(a('carb'), 1), fmt(a('fat'), 1)].map((v) => el('td', {}, v));
+      return el('section', {}, el('h2', {}, longDay(k)), el('table', {}, el('thead', {}, el('tr', {}, ['Kl.', 'Mad', 'Gram', 'kcal', 'Protein', 'Kulh.', 'Fedt'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, list.map((e) => el('tr', {}, el('td', {}, e.time.slice(0, 5)), el('td', {}, `${e.name} (${meal[e.meal].toLowerCase()})`), cells(e, (n) => amountOf(e, n)))),
+          el('tr', { style: 'font-weight:700' }, el('td', {}, ''), el('td', {}, 'I alt'), cells(t, (n) => t[n])))),
+      d?.water_ml || d?.weight_kg || d?.note ? el('p', {}, [d.water_ml ? `Vand ${fmt(d.water_ml / 1000, 2)} liter` : '', d.weight_kg ? `Vægt ${fmt(d.weight_kg, 1)} kg` : '', d.note].filter(Boolean).join('. ')) : null);
+    }), el('p', {}, 'Næringstal: © Fødevaredata (frida.fooddata.dk), version 5.5, november 2025, DTU Fødevareinstituttet, Open Food Facts og egne varer.'));
+}
+
+// ---------- goals ----------
+async function goalsView() {
+  const goal = await db.goals(S.who);
+  const logout = el('button', { onclick: () => busy(logout, async () => { await db.signOut(); location.reload(); }) }, `Log ud (${S.me.name})`);
+  const fields = [['kcal', 'Kalorier pr. dag (kcal)', 500, 10000], ['protein', 'Protein (g)', 0, 1000], ['carb', 'Kulhydrat (g)', 0, 2000], ['fat', 'Fedt (g)', 0, 1000], ['water_ml', 'Vand (ml)', 0, 20000]];
+  if (!mine()) return el('div', { style: 'display:grid;gap:16px' }, el('section', { class: 'card' }, el('h2', {}, `Mål for ${nameOf(S.who)}`), fields.some(([k]) => goal[k]) ? fields.filter(([k]) => goal[k]).map(([k, label]) => el('p', {}, `${label}: ${fmt(goal[k])}`)) : el('p', { class: 'muted' }, 'Ingen mål sat.')), logout);
+  const inputs = fields.map(([k, label]) => { const i = el('input', { inputmode: 'numeric', value: goal[k] == null ? '' : String(goal[k]) }); return [k, i, el('label', {}, label, i)]; });
+  const save = el('button', { class: 'primary', type: 'submit' }, 'Gem mål');
+  const items = own.filter((f) => f.owner === S.me.id);
+  return el('div', { style: 'display:grid;gap:16px' },
+    el('form', { class: 'card', novalidate: true, onsubmit: (ev) => {
+      ev.preventDefault();
+      const out = {};
+      for (const [n, [k, label, min, max]] of fields.entries()) {
+        const v = parseNum(inputs[n][1].value);
+        if (v != null && !(v >= min && v <= max)) { toast(`${label}: skriv et tal mellem ${fmt(min)} og ${fmt(max)}`); return; }
+        out[k] = v == null ? null : Math.round(v);
+      }
+      busy(save, async () => { await db.saveGoals(out); toast('Mål gemt'); });
+    } }, el('h2', {}, 'Dine daglige mål'), el('p', { class: 'muted' }, 'Lad et felt stå tomt, hvis du ikke vil have et mål for det.'), inputs.map((x) => x[2]), save),
+    items.length ? el('section', { class: 'card' }, el('h2', {}, 'Dine egne varer'), items.map((f) => el('div', { class: 'row between' }, el('span', { class: 'grow', style: 'overflow-wrap:anywhere' }, f.name, el('small', { class: 'muted', style: 'display:block' }, `${fmt(f.kcal)} kcal/100 g`)), twoTap('Slet', async () => { await db.deleteItem(f.id); own = await db.items(); await draw(); })))) : null,
+    logout);
+}
+
+// ---------- start ----------
+// Fresh data when the app comes back, and once a minute so the other's diary follows along.
+// Never while a sheet is open or a field is in use.
+const idle = () => S.me && !sheet.open && !app.querySelector('input:focus, textarea:focus, select:focus') && !dirty;
+let dirty = false;
+app.addEventListener('input', () => { dirty = true; });
+app.addEventListener('click', (e) => { if (e.target.closest('button')) dirty = false; });
+function refresh() {
+  const now = dateKey();
+  if (document.visibilityState !== 'visible' || !idle()) return;
+  if (S.today !== now) { if (S.day === S.today) S.day = now; S.today = now; } // midnight passed
+  draw();
+}
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 60000);
+watchForUpdates();
+fetch('data/foods.json').then((r) => r.json()).then((rows) => { foods = rows.map(rowToFood); }).catch(console.error);
+try {
+  await db.init(config);
+  const session = await db.getSession();
+  if (session) await enter(session); else showLogin();
+} catch (e) {
+  console.error(e);
+  app.replaceChildren(el('div', { class: 'login' }, el('h1', {}, 'Madlog'), el('p', {}, 'Ingen forbindelse lige nu.'), el('button', { class: 'primary', onclick: () => location.reload() }, 'Prøv igen')));
+}

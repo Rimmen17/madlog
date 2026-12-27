@@ -1,0 +1,131 @@
+/* Madlog: a kitchen scale. One big readout, then the day's meals as weighed lines. */
+:root {
+  --bg: #EEF1EC; --card: #FFFFFF; --line: #D5DBD2; --fg: #18201A; --muted: #59645C;
+  --main: #1F6B45; --on-main: #FFFFFF; --soft: #DDEBE0; --over: #B3372B;
+  --protein: #2F6FB0; --carb: #B9801A; --fat: #A8487A; --water: #2C8DA8;
+  --readout: #17231C; --readout-fg: #D9F2DF; --readout-dim: #8FAE98;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #121613; --card: #1B211D; --line: #303832; --fg: #E8EDE9; --muted: #9DA9A1;
+  --main: #6CC492; --on-main: #0D1A12; --soft: #22342A; --over: #F0857A;
+  --protein: #7FB2E8; --carb: #E0B052; --fat: #DE8DB6; --water: #6CC3DB;
+  --readout: #0A0F0C; color-scheme: dark } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--bg); color: var(--fg); font-size: 16px; line-height: 1.4; overscroll-behavior-y: contain }
+main { max-width: 620px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); display: grid; gap: 16px }
+main > *, .card > * { min-width: 0 }
+h1, h2, h3, p { margin: 0 }
+h1 { font-size: 1.4rem; letter-spacing: -.02em }
+h2 { font-size: 1.05rem }
+button, input, select, textarea { font: inherit; color: inherit }
+button { min-height: 44px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; touch-action: manipulation }
+button.primary { background: var(--main); color: var(--on-main); border-color: var(--main); font-weight: 600 }
+button.danger { color: var(--over) }
+button.plain { border-color: transparent; background: none; color: var(--main); font-weight: 600; padding-inline: 8px }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px }
+input, select, textarea { width: 100%; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 9px 12px }
+label { display: grid; gap: 4px; font-size: .88rem; color: var(--muted) }
+label input, label select, label textarea { font-size: 1rem; color: var(--fg) }
+.muted { color: var(--muted); font-size: .88rem }
+.error { color: var(--over); font-weight: 600 }
+.loading { text-align: center; padding: 40vh 0 0; color: var(--muted) }
+.row { display: flex; align-items: center; gap: 8px }
+.between { justify-content: space-between }
+.wrap { flex-wrap: wrap }
+.grow { flex: 1; min-width: 0 }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px }
+.num { font-variant-numeric: tabular-nums }
+
+.seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px }
+.seg button { flex: 1; border: 0; background: none; min-height: 40px; border-radius: 9px; color: var(--muted); padding-inline: 10px }
+.seg button[aria-pressed=true] { background: var(--soft); color: var(--fg); font-weight: 600 }
+
+.daynav { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center }
+.daynav button { font-size: 1.3rem; padding: 0 }
+.daynav .date { position: relative; min-height: 44px; display: grid; place-content: center }
+.daynav .date input { position: absolute; inset: 0; opacity: 0; min-height: 0; cursor: pointer }
+.daynav .date:focus-within { outline: 3px solid var(--main); border-radius: 10px }
+
+.readout { background: var(--readout); color: var(--readout-fg); border-radius: 18px; padding: 18px 20px; display: grid; gap: 14px }
+.readout .big { font-size: 3.6rem; line-height: 1; font-weight: 300; letter-spacing: -.04em; font-variant-numeric: tabular-nums }
+.readout .big small { font-size: 1.05rem; letter-spacing: 0; color: var(--readout-dim); margin-left: 6px }
+.readout .side { text-align: right; color: var(--readout-dim); font-size: .92rem }
+.readout .side b { display: block; color: var(--readout-fg); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums }
+.readout .side.over b { color: #FF9C8F }
+.bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--c, currentColor) }
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px }
+.macros > div { display: grid; gap: 5px; font-size: .84rem; color: var(--readout-dim) }
+.macros b { color: var(--readout-fg); font-size: 1.05rem; font-variant-numeric: tabular-nums }
+
+.meal { padding-bottom: 6px; gap: 6px }
+.lines { list-style: none; margin: 0 -16px; padding: 0 }
+.lines li { border-top: 1px solid var(--line) }
+.line { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; display: grid; grid-template-columns: 4.6rem 1fr auto; gap: 10px; align-items: baseline; padding: 10px 16px }
+.line .g { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right }
+.line .what { overflow-wrap: anywhere }
+.line .what small { display: block; color: var(--muted) }
+.line .k { font-variant-numeric: tabular-nums; color: var(--muted) }
+div.line { cursor: default }
+
+.tabs { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); padding: 6px max(12px, calc((100vw - 620px) / 2)) calc(6px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr 1.3fr 1fr; gap: 6px; z-index: 2 }
+.tabs button { border: 0; background: none; color: var(--muted); padding: 8px 4px }
+.tabs button[aria-current=page] { color: var(--fg); font-weight: 650; box-shadow: inset 0 3px 0 var(--main); border-radius: 0 }
+.tabs button.primary { background: var(--main); color: var(--on-main); border-radius: 12px }
+
+dialog { border: 0; padding: 0; background: var(--bg); color: var(--fg); width: 100%; max-width: 620px; max-height: none; height: 100dvh; margin: 0 auto; overflow-y: auto; overscroll-behavior: contain }
+dialog::backdrop { background: rgb(0 0 0 / .5) }
+.sheet { padding: max(12px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px }
+.sheet > * { min-width: 0 }
+@media (min-width: 700px) { dialog { height: min(88dvh, 860px); margin: auto; border-radius: 18px } }
+.hits { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
+.hits:empty { display: none }
+.hits li + li { border-top: 1px solid var(--line) }
+.hit { border: 0; border-radius: 0; background: none; width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 10px 14px }
+.hit span { overflow-wrap: anywhere }
+.hit small { display: block; color: var(--muted) }
+.weigh { background: var(--readout); color: var(--readout-fg); border-radius: 16px; padding: 16px; display: grid; gap: 12px }
+.weigh label { color: var(--readout-dim) }
+.weigh .in { display: flex; align-items: baseline; gap: 8px }
+.weigh .in input { background: none; border: 0; border-bottom: 2px solid var(--readout-dim); border-radius: 0; color: var(--readout-fg); font-size: 3rem; font-weight: 300; padding: 0; min-height: 60px; width: 100%; font-variant-numeric: tabular-nums }
+.weigh .in input:focus { outline: none; border-color: var(--readout-fg) }
+.weigh .in span { font-size: 1.4rem; color: var(--readout-dim) }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button { background: none; border-color: var(--readout-dim); color: var(--readout-fg); padding: 6px 12px }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 }
+.facts div { display: grid }
+.facts dt { font-size: .8rem; color: var(--readout-dim) }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+video { width: 100%; border-radius: 14px; background: #000; aspect-ratio: 4/3; object-fit: cover }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.stats div { display: grid; font-size: .84rem; color: var(--muted) }
+.stats b { font-size: 1.3rem; color: var(--fg); font-variant-numeric: tabular-nums }
+.chart { width: 100%; height: auto; display: block }
+.chart text { fill: var(--muted); font-size: 12px }
+.chart rect.hit-area { fill: transparent; cursor: pointer }
+table { width: 100%; border-collapse: collapse; font-size: .92rem }
+th, td { text-align: right; padding: 7px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
+th { color: var(--muted); font-weight: 500; border-top: 0 }
+th:first-child, td:first-child { text-align: left }
+
+#toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--readout); color: var(--readout-fg); padding: 10px 16px; border-radius: 12px; max-width: calc(100vw - 32px); z-index: 5; box-shadow: 0 4px 18px rgb(0 0 0 / .25) }
+#toast:empty { display: none }
+.login { min-height: 82vh; align-content: center; display: grid; gap: 14px; max-width: 380px; width: 100%; margin: 0 auto }
+.login img { width: 72px; border-radius: 17px }
+#print { display: none }
+@media print {
+  body { background: #fff; color: #000; font-size: 10.5pt }
+  body > *:not(#print) { display: none !important }
+  #print { display: block }
+  #print h2 { margin: 14pt 0 4pt; font-size: 12pt; break-after: avoid }
+  #print tr { break-inside: avoid }
+  #print table { font-size: 9pt }
+  #print th, #print td { border-top: .5pt solid #bbb; color: #000; padding: 3pt 4pt }
+  #print td:nth-child(2), #print th:nth-child(2) { text-align: left }
+}
