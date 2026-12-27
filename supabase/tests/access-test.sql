@@ -1,46 +1,48 @@
--- Run after schema.sql. Everything is rolled back; the last select shows one row per check.
+-- Run after schema.sql. No tables are made and everything is rolled back.
+-- The last select shows one line: every check with true or false.
 begin;
-create temp table t_result (n serial, what text, ok boolean);
-grant all on t_result to authenticated, anon; grant usage on sequence t_result_n_seq to authenticated, anon;
-create temp table t_ids as select
-  (select id from auth.users where email = 'christian@rimmens.example') c,
-  (select id from auth.users where email = 'nicolai@rimmens.example') n,
-  (select id from auth.users where email = 'joan@rimmens.example') j;
-grant select on t_ids to authenticated, anon;
+select set_config('t.c', (select id::text from auth.users where email = 'christian@rimmens.example'), true),
+       set_config('t.n', (select id::text from auth.users where email = 'nicolai@rimmens.example'), true),
+       set_config('t.j', (select id::text from auth.users where email = 'joan@rimmens.example'), true),
+       set_config('t.r', '', true);
 
-select set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true) from t_ids;
-set local role authenticated;
-insert into public.food_entries (day, time, meal, name, amount, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
-insert into t_result (what, ok) select 'Christian writes and reads his own', count(*) = 1 from public.food_entries where day = '2000-01-01';
-insert into t_result (what, ok) select 'two people listed', count(*) = 2 from public.food_people();
-reset role;
+do $$
+declare n int; r text := '';
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('t.c'), 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public.food_entries (day, time, meal, name, amount, unit, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 250, 'ml', 46);
+  select count(*) into n from public.food_entries where day = '2000-01-01'; r := r || 'christian writes and reads=' || (n = 1);
+  update public.food_entries set amount = 300 where day = '2000-01-01';
+  select count(*) into n from public.food_entries where day = '2000-01-01' and amount = 300 and edited_at is not null; r := r || '; edit is stamped=' || (n = 1);
+  insert into public.food_days (day, water_ml) values ('2000-01-01', 500) on conflict (owner, day) do update set water_ml = excluded.water_ml;
+  insert into public.food_goals (kcal) values (2400) on conflict (owner) do update set kcal = excluded.kcal;
+  insert into public.food_items (name, kcal, unit) values ('TEST', 40, 'ml');
+  r := r || '; day, goal and own product saved=true';
+  select count(*) into n from public.food_people(); r := r || '; two people=' || (n = 2);
+  begin update public.food_entries set created_at = '2000-01-01' where day = '2000-01-01'; r := r || '; typed-in time is locked=false';
+  exception when insufficient_privilege then r := r || '; typed-in time is locked=true'; end;
+  begin insert into public.food_entries (day, time, meal, name, amount, unit, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 0, 'g', 46); r := r || '; zero amount refused=false';
+  exception when check_violation then r := r || '; zero amount refused=true'; end;
 
-select set_config('request.jwt.claims', json_build_object('sub', n, 'role', 'authenticated')::text, true) from t_ids;
-set local role authenticated;
-insert into t_result (what, ok) select 'Nicolai sees it', count(*) = 1 from public.food_entries where day = '2000-01-01';
-with u as (update public.food_entries set amount = 1 where day = '2000-01-01' returning 1) insert into t_result (what, ok) select 'Nicolai cannot change it', count(*) = 0 from u;
-with d as (delete from public.food_entries where day = '2000-01-01' returning 1) insert into t_result (what, ok) select 'Nicolai cannot delete it', count(*) = 0 from d;
-do $$ begin
-  insert into public.food_days (owner, day, water_ml) select c, '2000-01-01', 1 from t_ids;
-  insert into t_result (what, ok) values ('Nicolai cannot write in Christian''s name', false);
-exception when insufficient_privilege then insert into t_result (what, ok) values ('Nicolai cannot write in Christian''s name', true); end $$;
-reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('t.n'), 'role', 'authenticated')::text, true);
+  select count(*) into n from public.food_entries where day = '2000-01-01'; r := r || '; nicolai sees it=' || (n = 1);
+  update public.food_entries set amount = 1 where day = '2000-01-01'; get diagnostics n = row_count; r := r || '; nicolai cannot change=' || (n = 0);
+  delete from public.food_entries where day = '2000-01-01'; get diagnostics n = row_count; r := r || '; nicolai cannot delete=' || (n = 0);
+  begin insert into public.food_days (owner, day, water_ml) values (current_setting('t.c')::uuid, '2000-01-02', 1); r := r || '; nicolai cannot write as christian=false';
+  exception when insufficient_privilege then r := r || '; nicolai cannot write as christian=true'; end;
 
-select set_config('request.jwt.claims', json_build_object('sub', j, 'role', 'authenticated')::text, true) from t_ids;
-set local role authenticated;
-insert into t_result (what, ok) select 'others in the family see nothing', count(*) = 0 from public.food_entries;
-insert into t_result (what, ok) select 'others get no people list', count(*) = 0 from public.food_people();
-do $$ begin
-  insert into public.food_entries (day, time, meal, name, amount, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
-  insert into t_result (what, ok) values ('others cannot write', false);
-exception when others then insert into t_result (what, ok) values ('others cannot write', true); end $$;
-reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', current_setting('t.j'), 'role', 'authenticated')::text, true);
+  select (select count(*) from public.food_entries) + (select count(*) from public.food_days) + (select count(*) from public.food_goals) + (select count(*) from public.food_items) + (select count(*) from public.food_people()) into n;
+  r := r || '; rest of the family sees nothing=' || (n = 0);
+  begin insert into public.food_entries (day, time, meal, name, amount, unit, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 1, 'g', 1); r := r || '; rest of the family cannot write=false';
+  exception when insufficient_privilege then r := r || '; rest of the family cannot write=true'; end;
 
-set local role anon;
-do $$ begin
-  perform 1 from public.food_entries;
-  insert into t_result (what, ok) values ('visitors are refused', false);
-exception when insufficient_privilege then insert into t_result (what, ok) values ('visitors are refused', true); end $$;
-reset role;
-select what, ok from t_result order by n;
+  reset role; set local role anon;
+  begin perform 1 from public.food_entries; r := r || '; visitors are refused=false';
+  exception when insufficient_privilege then r := r || '; visitors are refused=true'; end;
+  reset role;
+  perform set_config('t.r', r, true);
+end $$;
+select current_setting('t.r') as result;
 rollback;
