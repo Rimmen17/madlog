@@ -1,0 +1,109 @@
+# Cooked food and dishes DTU lacks, from Matvaretabellen 2026 (Mattilsynet, CC BY 4.0): id | Danish name [| density for drinks]
+02.026 | Æg, kogt
+02.025 | Spejlæg, stegt i fedt
+02.008 | Røræg, stegt i fedt
+02.006 | Omelet, stegt i fedt
+02.039 | Æggehvide, kogt
+03.205 | Kyllingebryst (filet), uden skind, rå
+03.481 | Kyllingebryst (filet), stegt uden fedt
+03.242 | Kyllingebryst (filet), stegt i fedt
+03.418 | Kyllingebryst (filet), kogt
+03.007 | Hel kylling med skind, ovnstegt
+03.246 | Hel kylling uden skind, ovnstegt
+03.244 | Kyllingelår med skind, ovnstegt
+03.392 | Kyllingelår uden skind, ovnstegt
+03.478 | Hakket kylling, stegt uden fedt
+03.138 | Hakket oksekød, stegt uden fedt
+03.139 | Hakket oksekød, magert, stegt uden fedt
+03.141 | Hakket grisekød, stegt uden fedt
+03.480 | Hakket lammekød, stegt uden fedt
+03.271 | Oksefilet (bøf), stegt uden fedt
+03.281 | Roastbeef, rosastegt uden fedt
+03.496 | Grisefilet (svinefilet), stegt uden fedt
+03.492 | Grisemørbrad, stegt uden fedt
+03.274 | Nakkekotelet, stegt uden fedt
+03.509 | Bacon, stegt
+03.148 | Medisterpølse, kogt
+03.133 | Frikadeller (norske kjøttkaker), færdigkøbte
+03.457 | Kødboller, stegte
+03.506 | Svenske kødboller
+04.342 | Laksefilet, ovnbagt
+04.343 | Laksefilet, stegt på pande
+04.345 | Torskefilet, ovnbagt
+04.346 | Torskefilet, stegt på pande
+04.057 | Rejer, kogte
+04.108 | Tun i vand, afdryppet, dåse
+04.107 | Tun i olie, afdryppet, dåse
+04.337 | Sushi, maki med laks
+04.334 | Sushi, nigiri med laks
+05.289 | Hvide ris, langkornede, kogte
+05.338 | Jasminris, kogte
+05.337 | Basmatiris, kogte
+05.255 | Brune ris, kogte
+05.335 | Fuldkornspasta, kogt
+05.229 | Frisk pasta, kogt
+05.545 | Ravioli med ost, kogt
+05.546 | Tortellini med kød og ost, kogt
+05.522 | Ægnudler, kogte
+05.330 | Ægnudler, tørre
+05.334 | Risnudler, kogte
+05.333 | Instantnudler med krydderi, kogte
+05.252 | Couscous, kogt
+05.225 | Couscous, tør
+05.285 | Bulgur, kogt
+06.616 | Quinoa, kogt
+06.105 | Linser, grønne, kogte
+06.229 | Sød kartoffel, ovnbagt
+06.223 | Kartoffelmos, hjemmelavet
+06.725 | Broccoli, kogt (norsk)
+06.718 | Gulerod, kogt
+03.254 | Lasagne med kød
+03.315 | Lasagne med kød, frost, færdigret
+06.782 | Vegetarlasagne, hjemmelavet
+03.463 | Spaghetti bolognese (pasta med kødsovs)
+03.462 | Chili con carne
+03.465 | Hakkekødstærte med kartoffelmos (shepherd's pie)
+10.182 | Pizza med oksekød, hjemmelavet
+03.261 | Tærte med skinke og ost
+09.141 | Taco med skal, hakket kød og grønt
+09.138 | Taco med tortilla, hakket kød og grønt
+09.139 | Taco med tortilla, kylling og grønt
+05.381 | Tortilla (wrap), hvede
+05.382 | Tacoskaller
+12.017 | Tortillachips (nachos)
+06.149 | Tacosauce
+03.508 | Dürüm med kebab
+03.308 | Hamburger, enkelt, med brød og dressing
+03.309 | Cheeseburger, med brød og dressing
+05.061 | Burgerbolle, fin
+06.817 | Falafel, færdigkøbt
+06.679 | Hummus
+06.672 | Guacamole
+06.673 | Tzatziki
+10.016 | Brun sovs
+05.127 | Havregrød, kogt med vand
+10.149 | Havregrød, kogt med mælk
+05.128 | Risengrød, med letmælk
+05.245 | Risengrød, med sødmælk
+05.483 | Granola, hjemmelavet
+05.514 | Pandekager, stegt i fedt
+05.549 | Pandekager, amerikanske
+05.247 | Vafler
+05.404 | Muffins med chokoladestykker
+05.317 | Brownie med glasur
+05.210 | Gulerodskage
+05.318 | Donut med chokoladeglasur
+05.131 | Æbletærte
+01.020 | Chokoladebudding, færdigkøbt
+09.134 | Chokolade, hvid
+09.133 | Chokolade, mørk, 70 % kakao
+06.107 | Mandler
+06.560 | Valnødder
+10.150 | Blomkålssuppe, hjemmelavet
+10.167 | Kartoffel-porresuppe, hjemmelavet
+13.045 | Cola, med sukker | 1.04
+13.047 | Cola, sukkerfri (light, zero, max) | 1
+13.043 | Tonicvand | 1.03
+13.120 | Iskaffe, cappuccino | 1.04
+06.583 | Saftevand, blandet, med sukker | 1.02
+13.036 | Saftevand, blandet, sukkerfri | 1

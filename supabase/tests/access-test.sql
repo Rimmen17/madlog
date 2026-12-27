@@ -10,7 +10,7 @@ grant select on t_ids to authenticated, anon;
 
 select set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true) from t_ids;
 set local role authenticated;
-insert into public.food_entries (day, time, meal, name, grams, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
+insert into public.food_entries (day, time, meal, name, amount, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
 insert into t_result (what, ok) select 'Christian writes and reads his own', count(*) = 1 from public.food_entries where day = '2000-01-01';
 insert into t_result (what, ok) select 'two people listed', count(*) = 2 from public.food_people();
 reset role;
@@ -18,7 +18,7 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', n, 'role', 'authenticated')::text, true) from t_ids;
 set local role authenticated;
 insert into t_result (what, ok) select 'Nicolai sees it', count(*) = 1 from public.food_entries where day = '2000-01-01';
-with u as (update public.food_entries set grams = 1 where day = '2000-01-01' returning 1) insert into t_result (what, ok) select 'Nicolai cannot change it', count(*) = 0 from u;
+with u as (update public.food_entries set amount = 1 where day = '2000-01-01' returning 1) insert into t_result (what, ok) select 'Nicolai cannot change it', count(*) = 0 from u;
 with d as (delete from public.food_entries where day = '2000-01-01' returning 1) insert into t_result (what, ok) select 'Nicolai cannot delete it', count(*) = 0 from d;
 do $$ begin
   insert into public.food_days (owner, day, water_ml) select c, '2000-01-01', 1 from t_ids;
@@ -31,7 +31,7 @@ set local role authenticated;
 insert into t_result (what, ok) select 'others in the family see nothing', count(*) = 0 from public.food_entries;
 insert into t_result (what, ok) select 'others get no people list', count(*) = 0 from public.food_people();
 do $$ begin
-  insert into public.food_entries (day, time, meal, name, grams, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
+  insert into public.food_entries (day, time, meal, name, amount, kcal) values ('2000-01-01', '12:00', 'frokost', 'TEST', 100, 50);
   insert into t_result (what, ok) values ('others cannot write', false);
 exception when others then insert into t_result (what, ok) values ('others cannot write', true); end $$;
 reset role;

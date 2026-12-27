@@ -1,0 +1,266 @@
+# What people most likely mean. words | foods in the order they should appear. d = DTU id, m = Matvaretabellen id.
+# The words also work as other names for the food, so "faxe kondi" finds a DTU soda.
+mælk | d33 d1066 d1049 d6 d1205 d1690
+letmælk | d33 d1154
+minimælk | d1066
+skummetmælk | d1049 d1048
+sødmælk | d6 d1266
+kakaomælk, chokolademælk, cocio, matilde | d1205 d1107 d1189
+kakao | d1205 d1079 d1206 d1256
+havremælk, havredrik, oatly | d1690 d1701 d1797
+mandelmælk, mandeldrik | d1692 d1798
+sojamælk, sojadrik | d1178 d1702
+fløde | d1174 d483 d303 d662
+piskefløde | d1174
+madlavningsfløde | d483 d303
+creme fraiche, cremefraiche | d671 d1181 d300
+yoghurt, yogurt, youghurt | d1597 d12 d1764 d1765 d1598 d1270
+græsk yoghurt | d1764 d1765
+skyr | d1693
+koldskål | d1682
+hytteost, cottage cheese | d1679 d517 d1678
+ost, skiveost, skæreost | d148 d1274 d94 d109 d1203 d161 d97 d73 d1773
+revet ost, pizzaost | d1768 d97 d721
+mozzarella | d97 d1299
+feta, fetaost, salatost | d73 d1243 d1771
+parmesan | d309 d721
+flødeost, philadelphia, smøreost | d1773 d1772 d1215
+havarti | d161 d108
+danbo, klovborg, riberhus | d109 d1259 d1203
+smør | d1052 d1015 d1684
+kærgården, lurpak, smørbar | d1684 d986 d1685
+margarine | d1044 d1733
+æg | m02.026 d1663 d1664 m02.025 m02.008 d215
+kogt æg, kogte æg, æg kogt | m02.026
+spejlæg, stegt æg | m02.025
+røræg, scrambled eggs | m02.008 d1668
+omelet | m02.006
+æggehvide, æggehvider | d215 m02.039 d187
+kylling | m03.481 m03.205 m03.242 d795 m03.007 m03.244 d1740 d1091
+kyllingebryst, kyllingefilet, kyllingebrystfilet, kylling filet, kyllinge | m03.205 m03.481 m03.242 m03.418 d907
+stegt kylling | m03.481 m03.242 m03.007
+kyllingelår, overlår, underlår | m03.244 m03.392 d886
+hakket kylling | d1740 m03.478
+kyllingepålæg | d754 d925
+nuggets, kyllingenuggets, chicken nuggets | d1645
+kalkun | d732 d729 d905
+hakket oksekød, oksefars, hakket okse, hakkekød | d1739 d1611 d942 d1067 m03.138 m03.139
+hakket | d1739 d1611 d942 d1067 m03.138 d1612 d1740
+hakket grisekød, hakket svinekød | d1612 d945 d1076 m03.141
+kød | d1739 d1611 m03.138 m03.481 d739
+oksekød, okse | d1739 d1611 m03.138 m03.271 d871 d831 d909
+bøf, steak, oksebøf | m03.271 d871 d1149 d831 d1611
+hakkebøf | m03.138 d1739 d942
+entrecote, ribeye | d1149
+oksemørbrad | d831
+grisekød, svinekød, gris, svin | m03.496 m03.492 d739 d771 d1612 m03.274
+svinemørbrad, grisemørbrad, mørbrad, mørbradbøf | m03.492 d771 d831
+kotelet, koteletter, nakkekotelet | m03.274 d949 d1003
+flæskesteg | d1117 d973 d1003
+ribbenssteg, stegt flæsk, flæsk | d1249 d1201 m03.509
+bacon | m03.509 d1137
+skinke, skiveskinke, kogt skinke | d693 d1021 d1226 d1918
+hamburgerryg | d750 d749
+serrano, parmaskinke, lufttørret skinke | d1918 d1919
+leverpostej | d1010 d583
+spegepølse, salami, pepperoni | d358 d489 d287
+rullepølse | d1158
+roastbeef | d828 m03.281
+pålæg | d693 d1010 d358 d1158 d828 d754 d729 d750
+pølse, pølser, wienerpølse, grillpølse | d1143 d1192 d1093 d1161 m03.148
+medister, medisterpølse | m03.148 d982
+frikadeller, frikadelle, karbonader, krebinetter | m03.133 m03.457
+kødboller, meatballs | m03.457 m03.506 d597
+millionbøf | d208
+lam, lammekød | d71 d994 m03.480
+and, andebryst | d738 d101
+laks, laksefilet | d1658 m04.342 m04.343 d1552 d1031
+røget laks | d1552 d998 d1553
+torsk, torskefilet | d72 m04.345 m04.346 d562
+fisk | d1658 d72 m04.342 m04.345 d825 d960 d598 d1657
+fiskefilet, fiskefileter, rødspætte | d454 d1080 d1652 d45
+fiskefrikadeller, fiskefrikadelle | d598
+fiskepinde | d1657
+tun, tunfisk, tun på dåse | m04.108 d825 m04.107 d1088 d904
+rejer, reje | m04.057 d518 d1654
+makrel, makrel i tomat | d960 d1220 d34
+sild | d47 d1024 d1078
+sushi | d1975 m04.337 m04.334
+ris, kogte ris, hvide ris, risen | m05.289 d1973 m05.338 m05.337 m05.255 d1252 d1271
+jasminris | m05.338
+basmatiris, basmati | m05.337
+risengrød | m05.128 m05.245
+pasta, kogt pasta, spaghetti, penne, makaroni, fusilli | d1296 m05.335 d305 d377 m05.229
+nudler | m05.522 m05.334 m05.333 m05.330
+couscous | m05.252 m05.225
+bulgur | m05.285 d283
+quinoa | m06.616 d1724
+kartoffel, kartofler, kogte kartofler | d801 d4 d846
+bagt kartoffel, ovnkartofler, kartoffelbåde | d1841 d801 d4
+kartoffelmos, mos | m06.223 d412
+pommes frites, pommes, fritter, pomfritter | d1209 d1847
+sød kartoffel, søde kartofler | m06.229 d714 d1840
+rugbrød | d1671 d1670 d646 d1675 d413
+brød | d1671 d1670 d1523 d861 d701 d722 d838
+franskbrød, hvidt brød, lyst brød | d861 d1521 d1522
+grovbrød, fuldkornsbrød, groft brød | d1523 d786
+toast, toastbrød, sandwichbrød | d701 d745 d899
+bolle, boller, rundstykke, rundstykker | d838 d722 d1063 d1014
+burgerbolle, burgerboller | m05.061 d838
+pitabrød, pita | d1704 d1705
+baguette, flute, flutes | d688 d813
+knækbrød, wasa | d375 d432
+croissant | d223
+ciabatta | d816 d1703
+tortilla, wrap, wraps, tortillas | m05.381
+havregryn, havre | d59 d444
+havregrød, grød | m05.127 m10.149 d59 m05.128
+müsli, mysli, musli | d396 d461 d460 m05.483
+granola | m05.483
+cornflakes, corn flakes | d395 d436
+morgenmad, havrefras | d1126 d395 d59 d396
+mel, hvedemel | d1301 d1308 d61 d60
+banan, bananer | d3
+æble, æbler | d2
+appelsin, appelsiner | d70
+clementin, clementiner, mandarin | d560
+jordbær | d1 d1819
+blåbær | d1848 d1817
+hindbær | d1850 d1818
+vindruer, vindrue, druer | d54 d508
+pære, pærer | d9
+kiwi | d1858
+ananas | d1855 d1830 d423
+mango | d1859 d1828
+melon | d36 d1857 d1694
+vandmelon | d36
+avocado, avokado | d616
+citron | d21 d268
+rosiner, rosin | d880
+dadler | d533
+tomat, tomater, cherrytomater | d52 d451 d624
+hakkede tomater, flåede tomater, tomater på dåse | d596
+agurk, agurker | d388 d404
+gulerod, gulerødder | d24 d559 d1761 m06.718
+løg | d716 d740 d114
+rødløg | d716
+ristede løg | d114
+hvidløg | d205
+salat, iceberg, icebergsalat | d479 d600 d627 d1492 d50
+broccoli | d17 d914 d1824
+blomkål | d14 d1823
+peberfrugt, peberfrugter | d38 d1721 d37
+majs | d1164 d1820 d31
+ærter | d1821 d55 d1314
+bønner | d1822 d1810 d1808 d1814
+grønne bønner | d1822 d764
+kidneybønner | d1810 d1816
+baked beans | d1808
+kikærter | d1812 d1813 d1803
+linser | m06.105 d1799 d681
+champignon, champignoner, svampe | d961 d927
+spinat | d50 d1749 d843
+squash, courgette | d56
+wokgrønt, wokmix, grøntsager | d1836 d1835 d1826
+rødkål | d629 d44
+olivenolie | d1467
+rapsolie | d1483
+olie | d1467 d1483 d1382
+kokosolie | d1440
+mayonnaise, mayo, majonæse | d1964 d1965
+ketchup | d1262
+remoulade | d1968 d1969
+sennep | d433 d204
+dressing, salatdressing | d1147 d1954 d1953 d1952
+pesto | d1958 d1959
+hummus | m06.679
+brun sovs, sovs, sauce | m10.016 d459
+barbecue, bbq | d459
+soja, soya | d92
+sukker | d77 d876
+honning | d1176
+marmelade, syltetøj | d915 d997 d972
+nutella, nøddecreme, nougatcreme | d393
+peanutbutter, peanut butter, jordnøddesmør | d1162
+pålægschokolade | d675 d1022
+chokolade, mælkechokolade | d675 d1022 d804 m09.133 m09.134
+mørk chokolade | d1022 m09.133
+chips, kartoffelchips, kims | d839 d132 d659
+nachos, tortillachips | m12.017
+popcorn | d386 d282 d352
+is, vaniljeis, flødeis | d1929 d1921 d1935 d1927 d535
+ispind, isvaffel, magnum | d1935 d1936 d1940 d1933
+kage, lagkage | d425 d276 d281 d1059 m05.210
+chokoladekage | d276 m05.317
+wienerbrød, kanelsnegl, snegl | d279 d181 d280
+småkager, cookies, cookie | d1574 d1573 d1173
+kiks, digestive | d1115 d967 d1586
+brownie | m05.317
+muffin, muffins | m05.404
+pandekager, pandekage | m05.514 m05.549
+slik, vingummi, matadormix, bland selv slik | d1118 d903 d1065
+lakrids | d971 d1114 d1065
+mandler, mandel | m06.107 d35
+nødder, nøddemix | d302 m06.107 d815 m06.560 d864
+peanuts, saltede peanuts, jordnødder | d864 d150
+cashewnødder, cashew | d815 d390
+valnødder | m06.560 d647
+hasselnødder | d302
+chiafrø, chia | d1728
+proteinpulver, whey, valleprotein | d1747
+müslibar | d1591
+pizza | d1646 d1648 d1970 d1971 d631 m10.182
+burger, hamburger | m03.308 d1617 m03.309 d1615 d1621
+cheeseburger | m03.309 d1619
+hotdog, hot dog | d1641 d1640
+kebab, shawarma | d1627 d1633 d1974 d1643
+durum, dürüm | m03.508 d1638
+sandwich | d1622 d1624 d1629 d1623
+lasagne | m03.254 m03.315 m06.782
+spaghetti bolognese, bolognese, kødsovs, pasta kødsovs | m03.463
+chili con carne | m03.462
+taco, tacos | m09.138 m09.141 m09.139
+falafel | m06.817 d1636
+forårsruller, forårsrulle | d604 d1972 d419
+suppe | d1023 m10.167 m10.150
+tomatsuppe | d1023
+tofu | d272
+vand, postevand | d1860 d81
+danskvand, mineralvand | d81
+kaffe, sort kaffe | d142 d117
+iskaffe | m13.120
+te | d115
+juice | d1866 d1863 d1867 d1862
+æblejuice, æblemost | d1866 d194
+appelsinjuice | d1863
+saft, saftevand | m06.583 m13.036 d1893
+smoothie | d1872 d1873
+cola, coca cola, coca-cola, pepsi | m13.045 m13.047 d1889
+cola zero, pepsi max, cola light, coca cola zero | m13.047 d1890
+sodavand, fanta, sprite, faxe kondi, squash sodavand | d1889 d1890 d1891 m13.045
+energidrik, red bull, monster, booster, faxe kondi booster | d2384 d2385 d2386
+iste, ice tea | d1885 d1884 d1886
+øl, pilsner, tuborg, carlsberg | d1905 d1906 d1907 d1910
+classic, tuborg classic | d1906
+alkoholfri øl | d1910
+alkoholfri cider, cider uden alkohol | d1882 d1881
+vin | d213 d167 d206
+rødvin | d213
+hvidvin | d167 d164
+champagne, bobler, cava, prosecco | d246
+vodka | d258
+gin | d313
+rom | d325
+whisky, whiskey | d286
+snaps, akvavit | d264
+likør, baileys | d435 d906
+kål, hvidkål, spidskål | d26 d49 d23
+frugt | d2 d3 d70 d9 d54 d1
+grillet kylling, grillkylling | d1091 d1644 m03.007
+frugtyoghurt | d1169 d1286 d1681 d1270
+kyllingesalat, salat med kylling | d1978 d1948
+pizza hawaii | d1970
+pizza pepperoni, pizza salami | d1648
+peber, sort peber | d236 d153
+karry | d657
+kylling i karry | d1980 d1977

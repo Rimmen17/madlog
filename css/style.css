@@ -65,7 +65,7 @@ label input, label select, label textarea { font-size: 1rem; color: var(--fg) }
 .meal { padding-bottom: 6px; gap: 6px }
 .lines { list-style: none; margin: 0 -16px; padding: 0 }
 .lines li { border-top: 1px solid var(--line) }
-.line { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; display: grid; grid-template-columns: 4.6rem 1fr auto; gap: 10px; align-items: baseline; padding: 10px 16px }
+.line { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; display: grid; grid-template-columns: 5rem 1fr auto; gap: 10px; align-items: baseline; padding: 10px 16px }
 .line .g { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right }
 .line .what { overflow-wrap: anywhere }
 .line .what small { display: block; color: var(--muted) }
@@ -96,6 +96,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5) }
 .weigh .in span { font-size: 1.4rem; color: var(--readout-dim) }
 .chips { display: flex; flex-wrap: wrap; gap: 8px }
 .chips button { background: none; border-color: var(--readout-dim); color: var(--readout-fg); padding: 6px 12px }
+.chips button[aria-pressed=true] { background: var(--readout-fg); color: var(--readout); font-weight: 600 }
 .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 }
 .facts div { display: grid }
 .facts dt { font-size: .8rem; color: var(--readout-dim) }

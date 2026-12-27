@@ -1,6 +1,6 @@
 // Demo (?demo in the address): made-up data on this device only. Logins Christian or Nicolai, password demo123.
 import { addDays, dateKey } from './logic.js';
-const KEY = 'madlog-demo';
+const KEY = 'madlog-demo2';
 const people = [{ id: 'c', name: 'Christian' }, { id: 'n', name: 'Nicolai' }];
 let me = null; let db;
 const uid = () => crypto.randomUUID();
@@ -9,11 +9,12 @@ const between = (rows, owner, from, to) => rows.filter((r) => r.owner === owner 
 
 function seed() {
   const E = [];
-  const add = (owner, back, time, meal, name, grams, kcal, protein, carb, fat, fiber) => E.push({ id: uid(), owner, day: addDays(dateKey(), -back), time, meal, name, grams, kcal, protein, carb, fat, fiber, sugar: null, salt: null, ref: 'demo', created_at: new Date().toISOString(), edited_at: null });
+  const add = (owner, back, time, meal, name, amount, kcal, protein, carb, fat, fiber, unit = 'g') => E.push({ id: uid(), owner, day: addDays(dateKey(), -back), time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar: null, salt: null, ref: 'demo', created_at: new Date().toISOString(), edited_at: null });
   for (let b = 0; b < 9; b += 1) {
     if (b === 4) continue;
     add('c', b, '07:40', 'morgenmad', 'Havregryn (demo)', 60 + b * 5, 370, 13, 58, 7, 10);
     add('c', b, '12:10', 'frokost', 'Rugbrød (demo)', 110, 210, 6, 39, 2, 8);
+    add('c', b, '12:15', 'frokost', 'Æblejuice (demo)', 250, 48, 0.1, 11, 0.1, 0.2, 'ml');
     if (b) add('c', b, '18:30', 'aftensmad', 'Kylling (demo)', 200 + b * 20, 150, 28, 0, 4, 0);
   }
   add('n', 0, '08:15', 'morgenmad', 'Skyr (demo)', 250, 62, 11, 4, 0.2, 0);

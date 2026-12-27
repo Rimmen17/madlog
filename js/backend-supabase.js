@@ -1,6 +1,6 @@
 import { nameToEmail } from './logic.js';
 let sb; let me = null; let config;
-const COLS = 'id, owner, day, time, meal, name, grams, kcal, protein, carb, fat, fiber, sugar, salt, ref, created_at, edited_at';
+const COLS = 'id, owner, day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref, created_at, edited_at';
 
 export async function init(c) {
   config = c;
@@ -55,7 +55,7 @@ export async function goals(owner) {
 }
 export async function saveGoals(fields) { check(await sb.from('food_goals').upsert({ owner: me.id, ...fields })); }
 export async function items() {
-  return check(await sb.from('food_items').select('id, owner, name, kcal, protein, carb, fat, fiber, sugar, salt, portion').order('name'));
+  return check(await sb.from('food_items').select('id, owner, name, kcal, protein, carb, fat, fiber, sugar, salt, unit, portion').order('name'));
 }
 export async function saveItem(fields) { check(await sb.from('food_items').insert(fields)); }
 export async function deleteItem(id) { check(await sb.from('food_items').delete().eq('id', id)); }

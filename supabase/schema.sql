@@ -31,8 +31,9 @@ create table public.food_entries (
   time time not null,
   meal text not null check (meal in ('morgenmad', 'frokost', 'aftensmad', 'snack')),
   name text not null check (char_length(name) between 1 and 160),
-  grams double precision not null check (grams > 0 and grams <= 10000),
-  -- Nutrients per 100 g, copied in at the time of eating, so old days never change.
+  amount double precision not null check (amount > 0 and amount <= 10000),
+  unit text not null default 'g' check (unit in ('g', 'ml')),
+  -- Nutrients per 100 of the unit, copied in at the time of eating, so old days never change.
   kcal double precision not null check (kcal between 0 and 950),
   protein double precision check (protein between 0 and 100),
   carb double precision check (carb between 0 and 100),
@@ -75,6 +76,7 @@ create table public.food_items (
   fiber double precision check (fiber between 0 and 100),
   sugar double precision check (sugar between 0 and 100),
   salt double precision check (salt between 0 and 100),
+  unit text not null default 'g' check (unit in ('g', 'ml')),
   portion double precision check (portion > 0 and portion <= 10000)
 );
 
@@ -97,9 +99,9 @@ grant execute on function public.food_is_member(), public.food_people() to authe
 -- food_members has no grants: it is only read through food_people().
 grant select, delete on public.food_entries, public.food_items to authenticated;
 -- created_at, edited_at and owner are not writable from the page.
-grant insert (day, time, meal, name, grams, kcal, protein, carb, fat, fiber, sugar, salt, ref),
-      update (day, time, meal, name, grams, kcal, protein, carb, fat, fiber, sugar, salt, ref) on public.food_entries to authenticated;
-grant insert (name, kcal, protein, carb, fat, fiber, sugar, salt, portion) on public.food_items to authenticated;
+grant insert (day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref),
+      update (day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref) on public.food_entries to authenticated;
+grant insert (name, kcal, protein, carb, fat, fiber, sugar, salt, unit, portion) on public.food_items to authenticated;
 grant select, insert, update on public.food_days, public.food_goals to authenticated;
 
 create policy "food: members read" on public.food_entries for select to authenticated using (public.food_is_member());
