@@ -1,7 +1,9 @@
 # Bogø Sandwich, Aalborg: only the dishes Christian eats. Ingredients from bogoesandwich.dk, read 2026-12-28.
 # The shop publishes no calories and no weights: ALL GRAMS BELOW ARE ESTIMATES. Weigh one and correct them here.
 # id | name | ref grams, ref grams ...   Refs are from data/foods.json and data/rema.json.
-# Sandwich: baguette, iceberg, tomato, cucumber, onion, mayonnaise, chicken. Kebab box: kebab, fries, two dressings.
-kylling-mellem | Kyllingesandwich, mellem | d688 130, d479 30, d52 30, d388 25, d716 10, d1964 20, m03.481 80
-kylling-stor | Kyllingesandwich, stor | d688 185, d479 40, d52 40, d388 35, d716 15, d1964 30, m03.481 115
+# Sandwich: baguette, iceberg, tomato, cucumber, onion, mayonnaise, chicken, bacon. Kebab box: kebab, fries, two dressings.
+# Crispy chicken burger: bun, mayonnaise, salad, burger dressing, and fried nuggets as stand-in for the crispy chicken.
+kylling-mellem | Kyllingesandwich m. bacon, mellem | d688 130, d479 30, d52 30, d388 25, d716 10, d1964 20, m03.481 80, m03.509 20
+kylling-stor | Kyllingesandwich m. bacon, stor | d688 185, d479 40, d52 40, d388 35, d716 15, d1964 30, m03.481 115, m03.509 30
+crispy-burger | Crispy chicken burger | m05.061 80, d1964 15, d479 20, rema:112561 20, d1645 90
 kebabbox | Kebabbox | d1974 150, d1209 200, d1953 30, d1954 30

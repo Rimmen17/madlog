@@ -111,10 +111,10 @@ test('Rema goods are found, but never push everyday food down', () => {
   assert.equal(L.searchFoods(cat, 'ribena')[0].unit, 'ml');
 });
 test('Bogø dishes are marked as estimates and land near measured fast food', () => {
-  assert.deepEqual(bogo.map((b) => b[0]), ['bogo:kylling-mellem', 'bogo:kylling-stor', 'bogo:kebabbox']);
+  assert.deepEqual(bogo.map((b) => b[0]), ['bogo:kylling-mellem', 'bogo:kylling-stor', 'bogo:crispy-burger', 'bogo:kebabbox']);
   for (const b of bogo) assert.ok(b[1].endsWith('Bogø (anslået)') && b[1].length <= 120 && b[0].length <= 60 && b[2] > 90 && b[2] < 360 && b[9] >= 60 && b[9] <= 700, b[1]);
   // DTU has measured the same kind of dish; the estimate must be within 20 %.
-  for (const [ours, measured] of [['kylling-mellem', 'd1622'], ['kylling-stor', 'd1622'], ['kebabbox', 'd1643']]) {
+  for (const [ours, measured] of [['kylling-mellem', 'd1623'], ['kylling-stor', 'd1623'], ['kebabbox', 'd1643']]) {
     const a = cat.byRef.get(`bogo:${ours}`).kcal; const b = cat.byRef.get(measured).kcal;
     assert.ok(Math.abs(a / b - 1) < 0.2, `${ours} ${a} against ${b}`);
   }
