@@ -236,7 +236,7 @@ async function openAdd(meal) {
   const camera = el('div', {});
   const scan = el('button', { class: 'grow', onclick: () => busy(scan, () => startScan(camera, (code) => { input.value = code; type(); online(code); })) }, 'Scan stregkode');
   openSheet('Tilføj mad', input, el('div', { class: 'row' }, scan, el('button', { class: 'grow', onclick: () => openCreate(input.value.trim(), meal) }, 'Opret vare')), camera, more, status, list,
-    el('p', { class: 'muted' }, '© Fødevaredata (frida.fooddata.dk), version 5.5, november 2025, DTU Fødevareinstituttet. Matvaretabellen 2026, Mattilsynet (oversat). Drikke er omregnet til ml. Butiksvarer: Open Food Facts (ODbL).'));
+    el('p', { class: 'muted' }, '© Fødevaredata (frida.fooddata.dk), version 5.5, november 2025, DTU Fødevareinstituttet. Matvaretabellen 2026, Mattilsynet (oversat). Drikke er omregnet til ml. Rema 1000: varelisten på shop.rema1000.dk, december 2026; pakken gælder. Bogø Sandwich: anslået ud fra ingredienserne på bogoesandwich.dk, ikke butikkens egne tal. Andre butiksvarer: Open Food Facts (ODbL).'));
   type();
   input.focus();
   if (!history.length) {
@@ -268,7 +268,7 @@ async function startScan(box, found) {
 function openWeigh(picked, entry, meal) {
   let food = { ...picked, density: picked.density ?? catalog.byRef.get(picked.ref)?.density ?? null };
   // Drinks and oils can be entered either way; shop products too, if the unit was guessed wrong.
-  const canSwitch = food.density || String(food.ref ?? '').startsWith('off:');
+  const canSwitch = food.density || /^(off|rema):/.test(food.ref ?? '');
   const now = timeKey();
   const time = el('input', { type: 'time', required: true, value: entry ? entry.time.slice(0, 5) : now });
   const day = el('input', { type: 'date', required: true, value: entry ? entry.day : S.day });
@@ -472,7 +472,9 @@ function refresh() {
 document.addEventListener('visibilitychange', refresh);
 setInterval(refresh, 60000);
 watchForUpdates();
-fetch('data/foods.json').then((r) => r.json()).then((data) => { catalog = makeCatalog(data); }).catch(console.error);
+const load = (file) => fetch(file).then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.json(); });
+Promise.all([load('data/foods.json'), ...['data/rema.json', 'data/bogo.json'].map((f) => load(f).catch((e) => { console.error(e); return []; }))])
+  .then(([data, rema, bogo]) => { catalog = makeCatalog(data, rema, bogo); }).catch(console.error);
 try {
   await db.init(config);
   const session = await db.getSession();

@@ -58,7 +58,9 @@ export function toUnit(food, unit) {
 }
 
 // data/foods.json -> foods, plus what people usually mean by a word (common).
-export function makeCatalog({ foods: rows, common }) {
+// rema: data/rema.json, goods from Rema 1000, listed below everyday food.
+// bogo: data/bogo.json, dishes from Bogø Sandwich, estimated from their ingredients.
+export function makeCatalog({ foods: rows, common }, rema = [], bogo = []) {
   const foods = rows.map(([ref, name, kcal, protein, carb, fat, fiber, sugar, salt, density, drink]) => ({
     ref, name, kcal, protein, carb, fat, fiber, sugar, salt, density: density || null, unit: drink ? 'ml' : 'g',
     source: ref[0] === 'd' ? 'DTU' : 'Matvaretabellen', known: 0, also: [],
@@ -72,6 +74,14 @@ export function makeCatalog({ foods: rows, common }) {
       if (i < 3) f.also.push(...words);
     });
     for (const w of words) byWord.set(fold(w), refs);
+  }
+  for (const [ref, name, kcal, protein, carb, fat, fiber, sugar, salt, drink] of rema) {
+    const f = { ref, name, kcal, protein, carb, fat, fiber, sugar, salt, density: null, unit: drink ? 'ml' : 'g', source: 'Rema 1000', known: 0, also: ['rema'] };
+    foods.push(f); byRef.set(ref, f);
+  }
+  for (const [ref, name, kcal, protein, carb, fat, fiber, sugar, salt, portion] of bogo) {
+    const f = { ref, name, kcal, protein, carb, fat, fiber, sugar, salt, portion, density: null, unit: 'g', source: 'Bogø Sandwich, regnet ud fra ingredienserne', known: 0, also: ['bogø', 'bogo'] };
+    foods.push(f); byRef.set(ref, f);
   }
   return { foods, byRef, byWord };
 }

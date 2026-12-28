@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../js/logic.js';
-const cat = L.makeCatalog(JSON.parse(readFileSync(new URL('../data/foods.json', import.meta.url))));
+const read = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
+const rema = read('rema.json');
+const bogo = read('bogo.json');
+const cat = L.makeCatalog(read('foods.json'), rema, bogo);
 const foods = cat.foods;
 const names = (q, o) => L.searchFoods(cat, q, o).map((f) => f.name);
 const e = (o) => ({ day: '2026-12-27', time: '12:00:00', meal: 'frokost', name: 'Skyr', amount: 200, unit: "g", kcal: 62, protein: 11, carb: 4, fat: 0.2, fiber: null, sugar: 4, salt: 0.1, ...o });
@@ -52,7 +55,7 @@ test('drinks are in ml and converted with the density, food stays in g', () => {
   const g = L.toUnit(juice, 'g');
   assert.ok(Math.abs(g.kcal * 1.043 - juice.kcal) < 0.1); assert.equal(g.unit, 'g'); assert.equal(L.toUnit(juice, 'ml'), juice);
   assert.equal(L.toUnit({ unit: 'g', kcal: 42, density: null }, 'ml').kcal, 42);
-  for (const f of foods) if (f.unit === 'ml') assert.ok(f.density > 0.85 && f.density < 1.4, f.name);
+  for (const f of foods) if (f.unit === 'ml' && !f.ref.startsWith('rema:')) assert.ok(f.density > 0.85 && f.density < 1.4, f.name);
 });
 test('the most likely food comes first', () => {
   const want = { mælk: /^Letmælk/, øl: /^Pilsner, alm/, cola: /^Cola, med/, 'coca cola': /^Cola, med/, 'pepsi max': /^Cola, sukkerfri/, æg: /^Æg, kogt/, ost: /^Ost, fast/, te: /^Te, drik/, is: /^Vanilje is/, ris: /ris.*kogte/i, and: /^And,/, mel: /^Hvedemel$/, tun: /^Tun i vand/, vand: /^Vand,/, kylling: /^Kyllingebryst/, kyllingebryst: /^Kyllingebryst/, 'hakket oksekød': /^Oksekød, hakket/, peanutbutter: /^Jordnøddesmør/, nutella: /^Nøddepasta/, sukker: /^Sukker, stødt/, løg: /^Løg, rå/, salat: /^Salat, Iceberg/, laks: /^Laks/, æbler: /^Æble,/, tomater: /^Tomat,/, gulerødder: /^Gulerod/, 'créme fraiche': /^Creme fraiche/, KAFFE: /^Kaffe, drik/, 'kogt ris': /ris.*kogte/i, 'ris kogt': /ris.*kogte/i, 'kogt kartoffel': /^Kartoffel, kogt/, 'stegt æg': /^Spejlæg/, 'stegt laks': /^Laksefilet, stegt/, 'rå kylling': /^Kylling.*rå/, 'rugbrød kerner': /^Rugbrød/, frikadelle: /^Frikadeller/, hotdog: /^Hot dog/, 'faxe kondi': /^Sodavand/ };
@@ -98,4 +101,22 @@ test('weight change is last against first', () => {
   assert.equal(L.weightChange([w('2026-12-01', 80)]), null);
   assert.deepEqual(L.weightChange([w('2026-12-01', 82.3), w('2026-12-10', 84), w('2026-12-27', 81.1)]), { since: '2026-12-01', kg: -1.2 });
   assert.equal(L.weightChange([w('2026-12-01', 80), w('2026-12-02', 80)]).kg, 0);
+});
+test('Rema goods are found, but never push everyday food down', () => {
+  assert.ok(rema.length > 1500); assert.equal(new Set(rema.map((r) => r[0])).size, rema.length);
+  for (const r of rema) assert.ok(r[0].length <= 60 && r[1].length <= 120 && r.length === 10, r[1]);
+  const top = L.searchFoods(cat, 'skinkesalat k-salat')[0];
+  assert.equal(top.source, 'Rema 1000'); assert.equal(top.unit, 'g'); assert.equal(top.kcal, 276);
+  assert.ok(L.searchFoods(cat, 'rema skyr').length > 0);
+  assert.equal(L.searchFoods(cat, 'ribena')[0].unit, 'ml');
+});
+test('Bogø dishes are marked as estimates and land near measured fast food', () => {
+  assert.deepEqual(bogo.map((b) => b[0]), ['bogo:kylling-mellem', 'bogo:kylling-stor', 'bogo:kebabbox']);
+  for (const b of bogo) assert.ok(b[1].endsWith('Bogø (anslået)') && b[1].length <= 120 && b[0].length <= 60 && b[2] > 90 && b[2] < 360 && b[9] >= 60 && b[9] <= 700, b[1]);
+  // DTU has measured the same kind of dish; the estimate must be within 20 %.
+  for (const [ours, measured] of [['kylling-mellem', 'd1622'], ['kylling-stor', 'd1622'], ['kebabbox', 'd1643']]) {
+    const a = cat.byRef.get(`bogo:${ours}`).kcal; const b = cat.byRef.get(measured).kcal;
+    assert.ok(Math.abs(a / b - 1) < 0.2, `${ours} ${a} against ${b}`);
+  }
+  assert.equal(L.searchFoods(cat, 'bogø kylling')[0].source.slice(0, 4), 'Bogø');
 });
