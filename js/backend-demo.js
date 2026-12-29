@@ -37,14 +37,17 @@ export const entries = async (o, f, t) => between(db.entries, o, f, t).sort((a, 
 export async function saveEntry(e) {
   const old = db.entries.find((x) => x.id === e.id);
   if (old) { if (old.owner !== me.id) throw new Error('Ikke din'); Object.assign(old, e, { edited_at: new Date().toISOString() }); }
-  else await addEntries([e]);
+  else return (await addEntries([e]))[0];
   save();
+  return e.id;
 }
 export async function addEntries(list) {
-  for (const e of list) db.entries.push({ ...e, id: uid(), owner: me.id, created_at: new Date().toISOString(), edited_at: null });
+  const added = list.map((e) => ({ ...e, id: uid(), owner: me.id, created_at: new Date().toISOString(), edited_at: null }));
+  db.entries.push(...added);
   save();
+  return added.map((e) => e.id);
 }
-export async function deleteEntry(id) { db.entries = db.entries.filter((e) => e.id !== id || e.owner !== me.id); save(); }
+export async function deleteEntries(ids) { db.entries = db.entries.filter((e) => !ids.includes(e.id) || e.owner !== me.id); save(); }
 export const days = async (o, f, t) => between(db.days, o, f, t).sort((a, b) => a.day.localeCompare(b.day));
 export async function saveDay(day, fields) {
   let d = db.days.find((x) => x.owner === me.id && x.day === day);

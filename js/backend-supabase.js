@@ -40,12 +40,13 @@ export async function entries(owner, from, to) {
     if (rows.length < 1000) return out;
   }
 }
+// Both give back the ids, so a save can be undone.
 export async function saveEntry({ id, owner, created_at, edited_at, ...fields }) {
-  check(id ? await sb.from('food_entries').update(fields).eq('id', id).select('id').single()
-    : await sb.from('food_entries').insert(fields).select('id').single());
+  return check(id ? await sb.from('food_entries').update(fields).eq('id', id).select('id').single()
+    : await sb.from('food_entries').insert(fields).select('id').single()).id;
 }
-export async function addEntries(list) { check(await sb.from('food_entries').insert(list)); }
-export async function deleteEntry(id) { check(await sb.from('food_entries').delete().eq('id', id)); }
+export async function addEntries(list) { return check(await sb.from('food_entries').insert(list).select('id')).map((e) => e.id); }
+export async function deleteEntries(ids) { check(await sb.from('food_entries').delete().in('id', ids)); }
 export async function days(owner, from, to) {
   return check(await sb.from('food_days').select('day, water_ml, weight_kg, note').eq('owner', owner).gte('day', from).lte('day', to).order('day'));
 }

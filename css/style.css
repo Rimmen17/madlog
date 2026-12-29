@@ -64,7 +64,10 @@ label input, label select, label textarea { font-size: 1rem; color: var(--fg) }
 
 .meal { padding-bottom: 6px; gap: 6px }
 .lines { list-style: none; margin: 0 -16px; padding: 0 }
-.lines li { border-top: 1px solid var(--line) }
+.lines li { border-top: 1px solid var(--line); display: flex; align-items: stretch }
+.lines li .line { flex: 1; min-width: 0 }
+.lines li button.line { padding-right: 4px }
+.cross { flex: none; min-width: 48px; border: 0; border-radius: 0; background: none; color: var(--over); padding: 8px 12px; font-weight: 600 }
 .line { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; display: grid; grid-template-columns: 5rem 1fr auto; gap: 10px; align-items: baseline; padding: 10px 16px }
 .line .g { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right }
 .line .what { overflow-wrap: anywhere }
@@ -117,6 +120,8 @@ th:first-child, td:first-child { text-align: left }
 
 #toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--readout); color: var(--readout-fg); padding: 10px 16px; border-radius: 12px; max-width: calc(100vw - 32px); z-index: 5; box-shadow: 0 4px 18px rgb(0 0 0 / .25) }
 #toast:empty { display: none }
+#toast:has(button) { display: flex; align-items: center; gap: 12px; width: max-content }
+#toast button { flex: none; background: var(--readout-fg); color: var(--readout); border: 0; font-weight: 600 }
 .login { min-height: 82vh; align-content: center; display: grid; gap: 14px; max-width: 380px; width: 100%; margin: 0 auto }
 .login img { width: 72px; border-radius: 17px }
 #print { display: none }

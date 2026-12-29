@@ -30,18 +30,26 @@ function svg(tag, props = {}, ...kids) {
   return n;
 }
 let toastTimer;
-function toast(text) {
+function toast(text, action = null, ms = 4000) {
   const t = document.getElementById('toast');
   (sheet.open ? sheet : document.body).append(t); // an open dialog covers everything outside it
-  t.textContent = text;
+  t.replaceChildren(text, ...(action ? [action] : []));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.textContent = ''; }, 4000);
+  toastTimer = setTimeout(() => { t.textContent = ''; }, ms);
+}
+// Says what was saved, with a button that takes exactly those lines out again.
+function savedToast(text, ids) {
+  const undo = el('button', { type: 'button', onclick: () => busy(undo, async () => {
+    await db.deleteEntries(ids);
+    history = []; toast('Fortrudt'); await draw();
+  }, 'Ikke fortrudt. Slet linjen med krydset i stedet.') }, 'Fortryd');
+  toast(text, undo, 8000);
 }
 // Runs a save with the button locked, so a double tap cannot save twice. Failure keeps the form as it is.
-async function busy(button, work) {
+async function busy(button, work, failed = 'Ikke gemt. Tjek forbindelsen og prøv igen.') {
   if (button.disabled) return;
   button.disabled = true;
-  try { await work(); } catch (e) { console.error(e); toast('Ikke gemt. Tjek forbindelsen og prøv igen.'); } finally { button.disabled = false; }
+  try { await work(); } catch (e) { console.error(e); toast(failed); } finally { button.disabled = false; }
 }
 const amounts = (t) => [t.g || !t.ml ? `${fmt(t.g)}\u00a0g` : '', t.ml ? `${fmt(t.ml)}\u00a0ml` : ''].filter(Boolean).join(' og ');
 const mine = () => S.who === S.me.id;
@@ -127,15 +135,15 @@ function mealCard(id, label, list) {
     const from = addDays(S.day, -1);
     const old = (await db.entries(S.me.id, from, from)).filter((e) => e.meal === id);
     if (!old.length) return toast(`Ingen ${label.toLowerCase()} dagen før`);
-    await db.addEntries(old.map((e) => ({ ...clean(e), day: S.day })));
-    toast(`${old.length} kopieret. Ret mængden, hvis den er anderledes.`);
+    const ids = await db.addEntries(old.map((e) => ({ ...clean(e), day: S.day })));
+    savedToast(`${old.length} kopieret. Ret mængden, hvis den er anderledes.`, ids);
     history = []; await draw();
   }) }, 'Kopiér dagen før');
   return el('section', { class: 'card meal' },
     el('div', { class: 'row between' }, el('h2', {}, label), el('span', { class: 'muted num' }, list.length ? `${fmt(totals(list).kcal)} kcal` : '')),
     list.length ? el('ul', { class: 'lines' }, list.map((e) => {
       const inside = [el('span', { class: 'g' }, `${fmt(e.amount, 1)} ${e.unit}`), el('span', { class: 'what' }, e.name, el('small', {}, `kl. ${e.time.slice(0, 5)}${e.edited_at ? ', rettet' : ''}`)), el('span', { class: 'k' }, `${fmt(amountOf(e, 'kcal'))} kcal`)];
-      return el('li', {}, mine() ? el('button', { class: 'line', onclick: () => openWeigh(e, e) }, inside) : el('div', { class: 'line' }, inside));
+      return el('li', {}, mine() ? [el('button', { class: 'line', onclick: () => openWeigh(e, e) }, inside), crossButton(e)] : el('div', { class: 'line' }, inside));
     })) : null,
     mine() ? el('div', { class: 'row between' }, el('button', { class: 'plain', onclick: () => openAdd(id) }, 'Tilføj'), list.length ? null : copy) : null);
 }
@@ -301,8 +309,11 @@ function openWeigh(picked, entry, meal) {
     if (!day.value || !time.value) { toast('Vælg dag og tidspunkt'); return; }
     busy(save, async () => {
       const row = clean({ ...food, amount: g, day: day.value, time: time.value, meal: mealSel.value });
-      await db.saveEntry(entry ? { id: entry.id, ...row } : row);
-      history = []; S.day = day.value; sheet.close(); toast(`${fmt(g, 1)} ${food.unit} gemt`); await draw();
+      const id = await db.saveEntry(entry ? { id: entry.id, ...row } : row);
+      history = []; S.day = day.value; sheet.close();
+      const text = `${fmt(g, 1)} ${food.unit} gemt`;
+      if (entry) toast(text); else savedToast(text, [id]);
+      await draw();
     });
   } },
   el('p', {}, el('b', { style: 'overflow-wrap:anywhere' }, food.name), per),
@@ -314,15 +325,18 @@ function openWeigh(picked, entry, meal) {
   if (entry) grams.select();
 }
 // Two taps to delete.
-function twoTap(label, work) {
+function twoTap(label, work, { ask = 'Tryk igen for at slette', cls = 'danger', name = null } = {}) {
   let armed = false;
-  const b = el('button', { type: 'button', class: 'danger', onclick: () => {
-    if (!armed) { armed = true; b.textContent = 'Tryk igen for at slette'; setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
-    busy(b, work);
+  const set = (on) => { armed = on; b.textContent = on ? ask : label; if (name) b.setAttribute('aria-label', on ? `${name}: tryk igen for at slette` : name); };
+  const b = el('button', { type: 'button', class: cls, 'aria-label': name, onclick: () => {
+    if (!armed) { set(true); setTimeout(() => set(false), 4000); return; }
+    busy(b, work, 'Ikke slettet. Tjek forbindelsen og prøv igen.');
   } }, label);
   return b;
 }
-const removeButton = (e) => twoTap('Slet', async () => { await db.deleteEntry(e.id); history = []; sheet.close(); toast('Slettet'); await draw(); });
+const removeEntry = (e) => async () => { await db.deleteEntries([e.id]); history = []; sheet.close(); toast('Slettet'); await draw(); };
+const removeButton = (e) => twoTap('Slet', removeEntry(e));
+const crossButton = (e) => twoTap('×', removeEntry(e), { ask: 'Slet?', cls: 'cross', name: `Slet ${e.name}` });
 
 function openCreate(name, meal) {
   const field = (label, required) => { const i = el('input', { inputmode: 'decimal', autocomplete: 'off' }); return { i, label: el('label', {}, label, i), required }; };
