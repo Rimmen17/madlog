@@ -1,9 +1,9 @@
-import { config } from './config.js?v=3aab73f968';
-import { watchForUpdates } from './update.js?v=3aab73f968';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js?v=3aab73f968';
+import { config } from './config.js?v=8c33baacc3';
+import { watchForUpdates } from './update.js?v=8c33baacc3';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js?v=8c33baacc3';
 
 const demo = new URLSearchParams(location.search).has('demo');
-const db = await import(demo ? './backend-demo.js?v=3aab73f968' : './backend-supabase.js?v=3aab73f968');
+const db = await import(demo ? './backend-demo.js?v=8c33baacc3' : './backend-supabase.js?v=8c33baacc3');
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
@@ -203,11 +203,13 @@ async function openAdd(meal) {
   let searchNo = 0;
   const show = (items) => list.replaceChildren(...items.map((f) => el('li', {}, el('button', { class: 'hit', onclick: () => openWeigh(f, null, meal) },
     el('span', {}, f.name, el('small', {}, f.as ? `${f.source}, vist for "${f.as}"` : f.source)), el('span', { class: 'muted num' }, `${fmt(f.kcal)} kcal/100 ${f.unit}`)))));
-  const local = (q) => searchFoods(catalog, q, { own: own.map((f) => ({ ...f, ref: `own:${f.id}`, source: `Egen vare, ${nameOf(f.owner)}` })), used: frequentFoods(history, 500) });
+  const ownFoods = () => own.map((f) => ({ ...f, ref: `own:${f.id}`, source: `Egen vare, ${nameOf(f.owner)}` }));
+  const local = (q) => searchFoods(catalog, q, { own: ownFoods(), used: frequentFoods(history, 500) });
   let auto;
   const type = () => {
     searchNo += 1;
     clearTimeout(auto);
+    custom.setAttribute('aria-pressed', 'false');
     const q = input.value.trim();
     more.hidden = !q;
     more.textContent = isBarcode(q) ? 'Slå stregkoden op' : 'Søg i butiksvarer';
@@ -218,6 +220,21 @@ async function openAdd(meal) {
     // Nothing on the lists: look among shop products without being asked, once the typing stops.
     if (!hits.length && !isBarcode(q)) { status.textContent = 'Ikke på listen.'; if (q.length > 2) auto = setTimeout(() => { if (sheet.open && input.isConnected) online(); }, 700); }
   };
+  // Custom: only the things this person made. Fetched again each time, so new ones show without a restart.
+  const showCustom = async () => {
+    if (custom.getAttribute('aria-pressed') === 'true') return type();
+    input.value = ''; type();
+    const no = searchNo;
+    custom.setAttribute('aria-pressed', 'true');
+    const fill = () => {
+      const made = ownFoods().filter((f) => f.owner === S.me.id).sort((a, b) => a.name.localeCompare(b.name, 'da'));
+      show(made);
+      status.textContent = made.length ? 'Dine selvoprettede' : 'Du har ikke lavet noget endnu. Tryk på Opret vare.';
+    };
+    fill();
+    try { own = await db.items(); if (no === searchNo) fill(); } catch (e) { console.error(e); if (no === searchNo) status.textContent = 'Kunne ikke hente de nyeste. Tjek forbindelsen.'; }
+  };
+  const custom = el('button', { class: 'grow', 'aria-pressed': 'false', onclick: showCustom }, 'Custom');
   const online = async (code) => {
     const q = input.value.trim().replace(/\s+/g, ' ');
     const no = ++searchNo;
@@ -243,12 +260,12 @@ async function openAdd(meal) {
   more.addEventListener('click', () => online());
   const camera = el('div', {});
   const scan = el('button', { class: 'grow', onclick: () => busy(scan, () => startScan(camera, (code) => { input.value = code; type(); online(code); })) }, 'Scan stregkode');
-  openSheet('Tilføj mad', input, el('div', { class: 'row' }, scan, el('button', { class: 'grow', onclick: () => openCreate(input.value.trim(), meal) }, 'Opret vare')), camera, more, status, list,
+  openSheet('Tilføj mad', input, el('div', { class: 'row find' }, scan, el('button', { class: 'grow', onclick: () => openCreate(input.value.trim(), meal) }, 'Opret vare'), custom), camera, more, status, list,
     el('p', { class: 'muted' }, '© Fødevaredata (frida.fooddata.dk), version 5.5, november 2025, DTU Fødevareinstituttet. Matvaretabellen 2026, Mattilsynet (oversat). Drikke er omregnet til ml. Rema 1000: varelisten på shop.rema1000.dk, december 2026; pakken gælder. Bogø Sandwich: anslået ud fra ingredienserne på bogoesandwich.dk, ikke butikkens egne tal. Andre butiksvarer: Open Food Facts (ODbL).'));
   type();
   input.focus();
   if (!history.length) {
-    try { history = await db.entries(S.me.id, addDays(dateKey(), -60), dateKey()); if (!input.value) type(); } catch (e) { console.error(e); }
+    try { history = await db.entries(S.me.id, addDays(dateKey(), -60), dateKey()); if (!input.value && custom.getAttribute('aria-pressed') !== 'true') type(); } catch (e) { console.error(e); }
   }
 }
 async function startScan(box, found) {

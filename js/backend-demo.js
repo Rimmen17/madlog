@@ -1,5 +1,5 @@
 // Demo (?demo in the address): made-up data on this device only. Logins Christian or Nicolai, password demo123.
-import { addDays, dateKey } from './logic.js?v=3aab73f968';
+import { addDays, dateKey } from './logic.js?v=8c33baacc3';
 const KEY = 'madlog-demo3';
 const people = [{ id: 'c', name: 'Christian' }, { id: 'n', name: 'Nicolai' }];
 let me = null; let db;

@@ -87,6 +87,9 @@ dialog::backdrop { background: rgb(0 0 0 / .5) }
 @media (min-width: 700px) { dialog { height: min(88dvh, 860px); margin: auto; border-radius: 18px } }
 .hits { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
 .hits:empty { display: none }
+.find button { padding-inline: 6px }
+.find .grow { flex: 1 1 auto }
+.find button[aria-pressed=true] { background: var(--soft); border-color: var(--main); font-weight: 600 }
 .hits li + li { border-top: 1px solid var(--line) }
 .hit { border: 0; border-radius: 0; background: none; width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 10px 14px }
 .hit span { overflow-wrap: anywhere }
