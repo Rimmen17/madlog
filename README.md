@@ -1,7 +1,7 @@
 # Madlog
 Maddagbog i gram og ml med kalorier og næring, for to personer med login. Demo: tilføj `?demo` til adressen.
 
-- Test: `npm test`
+- Efter hver ændring: `npm run stamp` (nyt versionsnummer på filernes adresser), derefter `npm test`
 - Database: `supabase/schema.sql`
 - Madliste: `tools/build-foods.py` bygger `data/foods.json`
 

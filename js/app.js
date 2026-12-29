@@ -1,9 +1,9 @@
-import { config } from './config.js';
-import { watchForUpdates } from './update.js';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js';
+import { config } from './config.js?v=3aab73f968';
+import { watchForUpdates } from './update.js?v=3aab73f968';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js?v=3aab73f968';
 
 const demo = new URLSearchParams(location.search).has('demo');
-const db = await import(demo ? './backend-demo.js' : './backend-supabase.js');
+const db = await import(demo ? './backend-demo.js?v=3aab73f968' : './backend-supabase.js?v=3aab73f968');
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
@@ -486,7 +486,7 @@ function refresh() {
 document.addEventListener('visibilitychange', refresh);
 setInterval(refresh, 60000);
 watchForUpdates();
-const load = (file) => fetch(file).then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.json(); });
+const load = (file) => fetch(file + new URL(import.meta.url).search).then((r) => { if (!r.ok) throw new Error(`${file} ${r.status}`); return r.json(); });
 Promise.all([load('data/foods.json'), ...['data/rema.json', 'data/bogo.json'].map((f) => load(f).catch((e) => { console.error(e); return []; }))])
   .then(([data, rema, bogo]) => { catalog = makeCatalog(data, rema, bogo); }).catch(console.error);
 try {
