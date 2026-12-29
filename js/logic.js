@@ -178,6 +178,14 @@ export function sortShop(products, query) {
 }
 
 // Foods used before, most used first, each with the amount from last time.
+// Own things can be entered in pieces. The diary always stores grams or ml: pieces are only a way to type and read them.
+export const pieceAmount = (count, piece) => Math.round(count * piece * 100) / 100;
+// The number of pieces an amount is, if it comes out in whole or half pieces; otherwise null.
+export function pieceCount(amount, piece) {
+  if (!piece) return null;
+  const halves = Math.round((amount / piece) * 2);
+  return halves > 0 && Math.abs(pieceAmount(halves / 2, piece) - amount) < 0.011 ? halves / 2 : null;
+}
 export function frequentFoods(entries, limit = 30) {
   const seen = new Map();
   const newestFirst = [...entries].sort((a, b) => (b.day + b.time).localeCompare(a.day + a.time));

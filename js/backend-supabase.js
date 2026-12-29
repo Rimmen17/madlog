@@ -1,4 +1,4 @@
-import { nameToEmail } from './logic.js?v=8c33baacc3';
+import { nameToEmail } from './logic.js?v=293079f203';
 let sb; let me = null; let config;
 const COLS = 'id, owner, day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref, created_at, edited_at';
 

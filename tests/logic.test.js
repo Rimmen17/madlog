@@ -120,3 +120,9 @@ test('Bogø dishes are marked as estimates and land near measured fast food', ()
   }
   assert.equal(L.searchFoods(cat, 'bogø kylling')[0].source.slice(0, 4), 'Bogø');
 });
+test('pieces turn into grams and back, in whole and half pieces only', () => {
+  assert.equal(L.pieceAmount(1, 112), 112); assert.equal(L.pieceAmount(0.5, 112), 56); assert.equal(L.pieceAmount(3, 33.3), 99.9);
+  for (const piece of [112, 33.3, 33.33, 7.5, 0.7]) for (const n of [0.5, 1, 1.5, 2, 3, 10]) assert.equal(L.pieceCount(L.pieceAmount(n, piece), piece), n, `${n} x ${piece}`);
+  for (const g of [100, 111, 113, 84, 20]) assert.equal(L.pieceCount(g, 112), null, `${g} g`);
+  assert.equal(L.pieceCount(112, null), null); assert.equal(L.pieceCount(112, undefined), null);
+});

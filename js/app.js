@@ -1,9 +1,9 @@
-import { config } from './config.js?v=8c33baacc3';
-import { watchForUpdates } from './update.js?v=8c33baacc3';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange } from './logic.js?v=8c33baacc3';
+import { config } from './config.js?v=293079f203';
+import { watchForUpdates } from './update.js?v=293079f203';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange, pieceAmount, pieceCount } from './logic.js?v=293079f203';
 
 const demo = new URLSearchParams(location.search).has('demo');
-const db = await import(demo ? './backend-demo.js?v=8c33baacc3' : './backend-supabase.js?v=8c33baacc3');
+const db = await import(demo ? './backend-demo.js?v=293079f203' : './backend-supabase.js?v=293079f203');
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
@@ -52,6 +52,8 @@ async function busy(button, work, failed = 'Ikke gemt. Tjek forbindelsen og prø
   try { await work(); } catch (e) { console.error(e); toast(failed); } finally { button.disabled = false; }
 }
 const amounts = (t) => [t.g || !t.ml ? `${fmt(t.g)}\u00a0g` : '', t.ml ? `${fmt(t.ml)}\u00a0ml` : ''].filter(Boolean).join(' og ');
+// What one piece of an own thing weighs, if it has been filled in.
+const pieceOf = (ref) => (ref ? own.find((f) => `own:${f.id}` === ref)?.portion ?? null : null);
 const mine = () => S.who === S.me.id;
 const nameOf = (id) => S.people.find((p) => p.id === id)?.name ?? '';
 const longDay = (k) => new Date(`${k}T12:00`).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -78,7 +80,7 @@ function showLogin() {
 async function enter(session) {
   S.me = session.me; S.people = session.people;
   S.who = S.me.id;
-  db.items().then((r) => { own = r; }).catch(console.error);
+  await db.items().then((r) => { own = r; }).catch(console.error); // the diary needs them to show pieces
   await draw();
 }
 
@@ -142,7 +144,8 @@ function mealCard(id, label, list) {
   return el('section', { class: 'card meal' },
     el('div', { class: 'row between' }, el('h2', {}, label), el('span', { class: 'muted num' }, list.length ? `${fmt(totals(list).kcal)} kcal` : '')),
     list.length ? el('ul', { class: 'lines' }, list.map((e) => {
-      const inside = [el('span', { class: 'g' }, `${fmt(e.amount, 1)} ${e.unit}`), el('span', { class: 'what' }, e.name, el('small', {}, `kl. ${e.time.slice(0, 5)}${e.edited_at ? ', rettet' : ''}`)), el('span', { class: 'k' }, `${fmt(amountOf(e, 'kcal'))} kcal`)];
+      const count = pieceCount(e.amount, pieceOf(e.ref));
+      const inside = [el('span', { class: 'g' }, count ? `${fmt(count, 1)} stk` : `${fmt(e.amount, 1)} ${e.unit}`), el('span', { class: 'what' }, e.name, el('small', {}, `kl. ${e.time.slice(0, 5)}${e.edited_at ? ', rettet' : ''}`)), el('span', { class: 'k' }, `${fmt(amountOf(e, 'kcal'))} kcal`)];
       return el('li', {}, mine() ? [el('button', { class: 'line', onclick: () => openWeigh(e, e) }, inside), crossButton(e)] : el('div', { class: 'line' }, inside));
     })) : null,
     mine() ? el('div', { class: 'row between' }, el('button', { class: 'plain', onclick: () => openAdd(id) }, 'Tilføj'), list.length ? null : copy) : null);
@@ -202,7 +205,7 @@ async function openAdd(meal) {
   const more = el('button', {}, 'Søg i butiksvarer');
   let searchNo = 0;
   const show = (items) => list.replaceChildren(...items.map((f) => el('li', {}, el('button', { class: 'hit', onclick: () => openWeigh(f, null, meal) },
-    el('span', {}, f.name, el('small', {}, f.as ? `${f.source}, vist for "${f.as}"` : f.source)), el('span', { class: 'muted num' }, `${fmt(f.kcal)} kcal/100 ${f.unit}`)))));
+    el('span', {}, f.name, el('small', {}, f.as ? `${f.source}, vist for "${f.as}"` : f.source)), el('span', { class: 'muted num' }, pieceOf(f.ref) ? `${fmt((f.kcal * pieceOf(f.ref)) / 100)} kcal/stk` : `${fmt(f.kcal)} kcal/100 ${f.unit}`)))));
   const ownFoods = () => own.map((f) => ({ ...f, ref: `own:${f.id}`, source: `Egen vare, ${nameOf(f.owner)}` }));
   const local = (q) => searchFoods(catalog, q, { own: ownFoods(), used: frequentFoods(history, 500) });
   let auto;
@@ -299,10 +302,15 @@ function openWeigh(picked, entry, meal) {
   const day = el('input', { type: 'date', required: true, value: entry ? entry.day : S.day });
   const mealSel = el('select', {}, MEALS.map(([id, label]) => el('option', { value: id }, label)));
   mealSel.value = entry?.meal ?? meal ?? mealForTime(now);
-  const grams = el('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0', 'aria-label': 'Mængde', value: entry ? String(entry.amount).replace('.', ',') : '' });
+  const grams = el('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0', 'aria-label': 'Mængde', value: '' });
+  const comma = (n) => String(n).replace('.', ',');
+  const piece = pieceOf(food.ref);
+  let inPieces = Boolean(piece && (!entry || pieceCount(entry.amount, piece)));
+  grams.value = inPieces ? comma(entry ? pieceCount(entry.amount, piece) : 1) : entry ? comma(entry.amount) : '';
+  const typed = () => { const n = parseNum(grams.value); return inPieces && n ? pieceAmount(n, piece) : n; }; // in g or ml
   const facts = el('dl', { class: 'facts' });
   const show = () => {
-    const g = parseNum(grams.value);
+    const g = typed();
     const fact = (label, n, unit) => el('div', {}, el('dt', {}, label), el('dd', {}, food[n] == null ? 'ukendt' : `${fmt(((food[n] ?? 0) * (g || 0)) / 100, n === 'kcal' ? 0 : 1)}${unit}`));
     facts.replaceChildren(fact('kcal', 'kcal', ''), fact('Protein', 'protein', ' g'), fact('Kulhydrat', 'carb', ' g'), fact('Fedt', 'fat', ' g'));
   };
@@ -310,25 +318,37 @@ function openWeigh(picked, entry, meal) {
   const chips = el('div', { class: 'chips' }); const unitName = el('span', {}); const per = el('span', { class: 'muted', style: 'display:block' });
   const units = el('div', { class: 'chips', role: 'group', 'aria-label': 'Enhed' });
   const showUnit = () => {
-    unitName.textContent = food.unit;
-    per.textContent = `${fmt(food.kcal)} kcal pr. 100 ${food.unit}`;
+    unitName.textContent = inPieces ? 'stk' : food.unit;
+    per.textContent = `${piece ? `${fmt((food.kcal * piece) / 100)} kcal pr. styk (${fmt(piece, 1)} ${food.unit}), ` : ''}${fmt(food.kcal)} kcal pr. 100 ${food.unit}`;
+    if (piece) {
+      const pick = (label, on) => el('button', { type: 'button', 'aria-pressed': String(on === inPieces), onclick: () => {
+        if (on === inPieces) return;
+        const g = typed();
+        inPieces = on;
+        grams.value = !g ? '' : comma(on ? Math.round((g / piece) * 100) / 100 : g);
+        showUnit(); show();
+      } }, label);
+      units.replaceChildren(pick('Styk', true), pick(food.unit === 'ml' ? 'Milliliter' : 'Gram', false));
+    }
+    if (inPieces) { chips.replaceChildren(...[0.5, 1, 2, 3].map((q) => el('button', { type: 'button', onclick: () => { grams.value = comma(q); show(); } }, `${comma(q)} stk`))); return; }
     const portion = food.unit === picked.unit ? food.portion : null;
     const quick = [...new Set([portion, ...(food.unit === 'ml' ? [200, 250, 330, 500] : [50, 100, 150, 200])].filter(Boolean))];
     chips.replaceChildren(...quick.map((q) => el('button', { type: 'button', onclick: () => { grams.value = String(q).replace('.', ','); show(); } }, q === portion ? `${fmt(q, 1)} ${food.unit} ${food.source === 'Brugt før' ? 'sidst' : 'portion'}` : `${q} ${food.unit}`)));
+    if (piece) return;
     units.replaceChildren(...(canSwitch ? ['g', 'ml'].map((u) => el('button', { type: 'button', 'aria-pressed': String(u === food.unit), onclick: () => { food = toUnit(food, u); showUnit(); show(); } }, u === 'g' ? 'Vejet i gram' : 'Målt i ml')) : []));
     units.hidden = !canSwitch;
   };
   const save = el('button', { class: 'primary', type: 'submit' }, entry ? 'Gem ændring' : 'Gem i dagbogen');
   const form = el('form', { class: 'sheet', style: 'padding:0', novalidate: true, onsubmit: (ev) => {
     ev.preventDefault();
-    const g = parseNum(grams.value);
-    if (!(g > 0 && g <= 10000)) { toast(food.unit === 'ml' ? 'Skriv, hvor mange ml det var' : 'Skriv, hvor mange gram det vejede'); grams.focus(); return; }
+    const g = typed();
+    if (!(g > 0 && g <= 10000)) { toast(inPieces ? 'Skriv, hvor mange styk det var' : food.unit === 'ml' ? 'Skriv, hvor mange ml det var' : 'Skriv, hvor mange gram det vejede'); grams.focus(); return; }
     if (!day.value || !time.value) { toast('Vælg dag og tidspunkt'); return; }
     busy(save, async () => {
       const row = clean({ ...food, amount: g, day: day.value, time: time.value, meal: mealSel.value });
       const id = await db.saveEntry(entry ? { id: entry.id, ...row } : row);
       history = []; S.day = day.value; sheet.close();
-      const text = `${fmt(g, 1)} ${food.unit} gemt`;
+      const text = `${inPieces ? `${grams.value.trim().replace('.', ',')} stk` : `${fmt(g, 1)} ${food.unit}`} gemt`;
       if (entry) toast(text); else savedToast(text, [id]);
       await draw();
     });
@@ -337,9 +357,9 @@ function openWeigh(picked, entry, meal) {
   el('div', { class: 'weigh' }, el('div', { class: 'in' }, grams, unitName), chips, units, facts),
   el('label', {}, 'Måltid', mealSel), el('div', { class: 'grid2' }, el('label', {}, 'Dag', day), el('label', {}, 'Tidspunkt', time)), save, entry ? removeButton(entry) : null);
   showUnit(); show();
-  openSheet(entry ? 'Ret' : food.unit === 'ml' ? 'Hvor meget drak du?' : 'Hvor meget vejede det?', form);
+  openSheet(entry ? 'Ret' : piece ? 'Hvor meget var det?' : food.unit === 'ml' ? 'Hvor meget drak du?' : 'Hvor meget vejede det?', form);
   grams.focus();
-  if (entry) grams.select();
+  if (grams.value) grams.select();
 }
 // Two taps to delete.
 function twoTap(label, work, { ask = 'Tryk igen for at slette', cls = 'danger', name = null } = {}) {
@@ -358,7 +378,7 @@ const crossButton = (e) => twoTap('×', removeEntry(e), { ask: 'Slet?', cls: 'cr
 function openCreate(name, meal) {
   const field = (label, required) => { const i = el('input', { inputmode: 'decimal', autocomplete: 'off' }); return { i, label: el('label', {}, label, i), required }; };
   const title = el('input', { value: isBarcode(name) ? '' : name, maxLength: 120 });
-  const F = { kcal: field('Kalorier (kcal)', true), protein: field('Protein (g)'), carb: field('Kulhydrat (g)'), fat: field('Fedt (g)'), fiber: field('Kostfibre (g)'), sugar: field('Heraf sukker (g)'), salt: field('Salt (g)'), portion: field('En portion') };
+  const F = { kcal: field('Kalorier (kcal)', true), protein: field('Protein (g)'), carb: field('Kulhydrat (g)'), fat: field('Fedt (g)'), fiber: field('Kostfibre (g)'), sugar: field('Heraf sukker (g)'), salt: field('Salt (g)'), portion: field('1 styk vejer (g eller ml)') };
   const unit = el('select', {}, el('option', { value: 'g' }, 'Mad, pr. 100 g'), el('option', { value: 'ml' }, 'Drikke, pr. 100 ml'));
   const save = el('button', { class: 'primary', type: 'submit' }, 'Gem vare');
   openSheet('Opret vare', el('form', { class: 'sheet', style: 'padding:0', novalidate: true, onsubmit: (ev) => {
@@ -370,8 +390,8 @@ function openCreate(name, meal) {
       const max = { kcal: 950, portion: 10000 }[k] ?? 100;
       if ((f.required && out[k] == null) || Number.isNaN(out[k]) || out[k] > max || (k === 'portion' && out[k] === 0)) { toast(`Tjek feltet ${f.label.firstChild.textContent}`); f.i.focus(); return undefined; }
     }
-    return busy(save, async () => { await db.saveItem(out); own = await db.items(); openWeigh({ ...out, source: 'Egen vare' }, null, meal); });
-  } }, el('p', { class: 'muted' }, 'Skriv tallene pr. 100 g eller 100 ml fra pakken. Kun navn og kalorier skal udfyldes. Varen kan bruges af jer begge.'),
+    return busy(save, async () => { await db.saveItem(out); own = await db.items(); const made = own.find((f) => f.owner === S.me.id && f.name === out.name && f.kcal === out.kcal && (f.portion ?? null) === out.portion); openWeigh({ ...out, ref: made ? `own:${made.id}` : null, source: 'Egen vare' }, null, meal); });
+  } }, el('p', { class: 'muted' }, 'Skriv tallene pr. 100 g eller 100 ml fra pakken. Kun navn og kalorier skal udfyldes. Skriv, hvad 1 styk vejer, hvis du vil kunne angive den i styk. Varen kan bruges af jer begge.'),
   el('label', {}, 'Navn', title), el('label', {}, 'Type', unit), el('div', { class: 'grid2' }, Object.values(F).map((f) => f.label)), save));
   title.focus();
 }
