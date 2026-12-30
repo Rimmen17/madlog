@@ -1,9 +1,9 @@
-import { config } from './config.js?v=5d36f28efd';
-import { watchForUpdates } from './update.js?v=5d36f28efd';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, barcode, barcodeToFood, fmt, toCsv, weightScale, weightChange, pieceAmount, pieceCount } from './logic.js?v=5d36f28efd';
+import { config } from './config.js?v=5d1dc080bd';
+import { watchForUpdates } from './update.js?v=5d1dc080bd';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, barcode, barcodeToFood, fmt, toCsv, weightScale, weightChange, pieceAmount, pieceCount } from './logic.js?v=5d1dc080bd';
 
 const demo = new URLSearchParams(location.search).has('demo');
-const db = await import(demo ? './backend-demo.js?v=5d36f28efd' : './backend-supabase.js?v=5d36f28efd');
+const db = await import(demo ? './backend-demo.js?v=5d1dc080bd' : './backend-supabase.js?v=5d1dc080bd');
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
@@ -200,7 +200,7 @@ async function offBarcode(code) {
   return data.status === 1 ? offToFood({ ...data.product, code }) : null;
 }
 // Our own database first, then Open Food Facts, then Claude. What is found is saved for next time.
-async function findBarcode(code, asking) {
+async function findBarcode(code, asking, waiting) {
   const known = bars.find((b) => b.code === code) ?? await db.barcodeRow(code).catch((e) => { console.error(e); return null; });
   if (known) return { food: barcodeToFood(known) };
   const keep = (row) => { bars = [row, ...bars.filter((b) => b.code !== code)]; return { food: barcodeToFood(row) }; };
@@ -211,15 +211,26 @@ async function findBarcode(code, asking) {
     return keep(row);
   }
   asking();
-  let answer;
-  try { answer = await db.askClaude(code); } catch (e) { console.error(e); return { why: 'Claude svarer ikke lige nu. Prøv igen, eller opret varen selv fra pakken.' }; }
-  if (answer.result === 'found') return keep(answer.row);
-  return { why: {
-    limit: 'Dagens 30 opslag hos Claude er brugt. Opret varen selv fra pakken.',
-    no_key: 'Varen er ikke i databasen, og Claude er ikke slået til endnu. Opret varen selv fra pakken.',
-  }[answer.result] ?? 'Claude fandt heller ingen sikker næringstabel. Tryk på Opret vare, så huskes stregkoden.' };
+  try {
+    let answer = await db.askClaude(code);
+    const end = Date.now() + 200000;
+    while (answer.status === 'waiting' || answer.status === 'working') {
+      if (!answer.pc_on) return { why: 'Varen er ikke i databasen. PC\'en er slukket, så stregkoden er sat i kø til Claude. Prøv igen, når PC\'en har været tændt, eller opret varen selv.' };
+      if (!waiting() || Date.now() > end) return { why: 'Claude leder stadig. Prøv igen om lidt, eller opret varen selv.' };
+      await new Promise((r) => setTimeout(r, 3000));
+      answer = await db.askStatus(code).catch((e) => { console.error(e); return answer; });
+    }
+    const row = answer.status === 'found' ? await db.barcodeRow(code) : null;
+    if (row) return keep(row);
+    return { why: {
+      limit: 'Dagens 30 opslag hos Claude er brugt. Opret varen selv fra pakken.',
+      not_allowed: 'Varen er ikke i databasen. Tryk på Opret vare, så huskes stregkoden for jer begge.',
+      not_found: 'Claude fandt heller ingen sikker næringstabel. Tryk på Opret vare, så huskes stregkoden.',
+    }[answer.status] ?? 'Claude svarer ikke lige nu. Tryk på Opret vare, så huskes stregkoden.' };
+  } catch (e) { console.error(e); return { why: 'Claude svarer ikke lige nu. Prøv igen, eller opret varen selv fra pakken.' }; }
 }
 async function openAdd(meal) {
+  db.barcodes().then((r) => { bars = r; }).catch(console.error); // Claude may have found something since
   const list = el('ul', { class: 'hits' });
   const status = el('p', { class: 'muted', role: 'status' });
   const input = el('input', { type: 'search', enterkeyhint: 'search', placeholder: 'Søg mad eller skriv stregkode', 'aria-label': 'Søg mad eller skriv stregkode', autocomplete: 'off' });
@@ -268,7 +279,7 @@ async function openAdd(meal) {
       if (code || isBarcode(q)) {
         const c = barcode(code ?? q);
         if (!c) { status.textContent = 'Et af tallene i stregkoden er forkert. Tjek dem, eller scan igen.'; return; }
-        const { food, why } = await findBarcode(c, () => { if (no === searchNo) status.textContent = 'Ikke i databasen. Claude leder på nettet, det kan tage et par minutter…'; });
+        const { food, why } = await findBarcode(c, () => { if (no === searchNo) status.textContent = 'Ikke i databasen. Claude leder på nettet, det tager typisk et minut…'; }, () => no === searchNo && sheet.open);
         if (no !== searchNo || !sheet.open || !input.isConnected) return;
         if (food) return openWeigh(food, null, meal);
         status.textContent = why;

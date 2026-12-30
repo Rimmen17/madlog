@@ -1,4 +1,4 @@
-import { nameToEmail } from './logic.js?v=5d36f28efd';
+import { nameToEmail } from './logic.js?v=5d1dc080bd';
 let sb; let me = null; let config;
 const COLS = 'id, owner, day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref, created_at, edited_at';
 
@@ -64,6 +64,7 @@ export async function barcodes() { return check(await sb.from('food_barcodes').s
 export async function barcodeRow(code) { return check(await sb.from('food_barcodes').select(BAR).eq('code', code).maybeSingle()); }
 export async function saveBarcode(row) { check(await sb.from('food_barcodes').insert(row)); }
 export async function deleteBarcode(code) { check(await sb.from('food_barcodes').delete().eq('code', code)); }
-// Claude searches the web, on the server. Gives { result, row }.
-export async function askClaude(code) { return check(await sb.functions.invoke('food-barcode', { body: { code } })); }
+// Puts the barcode in line for Claude on Christian's PC (worker/). Both give { status, pc_on }.
+export async function askClaude(code) { return check(await sb.rpc('food_ask', { p_code: code })); }
+export async function askStatus(code) { return check(await sb.rpc('food_ask_status', { p_code: code })); }
 export async function deleteItem(id) { check(await sb.from('food_items').delete().eq('id', id)); }

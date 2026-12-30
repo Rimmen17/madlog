@@ -1,1 +1,1 @@
-{"name":"madlog","private":true,"type":"module","scripts":{"test":"node --experimental-strip-types --test tests/logic.test.js tests/stamp.test.js tests/barcode.test.js","stamp":"node tools/stamp.js"}}
+{"name":"madlog","private":true,"type":"module","scripts":{"test":"node --test tests/logic.test.js tests/stamp.test.js tests/barcode.test.js","stamp":"node tools/stamp.js"}}

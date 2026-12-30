@@ -5,7 +5,7 @@ select set_config('t.c', (select id::text from auth.users where email = 'christi
        set_config('t.j', (select id::text from auth.users where email = 'joan@rimmens.example'), true),
        set_config('t.r', '', true);
 do $$
-declare n int; ok boolean; r text := '';
+declare n int; r text := '';
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', current_setting('t.c'), 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -34,13 +34,6 @@ begin
   begin perform 1 from public.food_barcodes; r := r || '; visitors are refused=false';
   exception when insufficient_privilege then r := r || '; visitors are refused=true'; end;
 
-  reset role; set local role service_role;
-  select count(*) into n from public.food_members; r := r || '; server reads members=' || (n = 2);
-  insert into public.food_barcodes (code, name, kcal, source, source_url, added_by) values ('0000000000031', 'TEST', 40, 'claude', 'https://example.com', current_setting('t.c')::uuid);
-  r := r || '; server adds from claude=true';
-  n := 0;
-  for i in 1..31 loop ok := public.food_lookup_take(current_setting('t.n')::uuid, 'TEST'); if ok then n := n + 1; end if; end loop;
-  r := r || '; stops at 30=' || (n = 30 and not ok);
   reset role;
   perform set_config('t.r', r, true);
 end $$;
