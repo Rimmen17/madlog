@@ -33,7 +33,8 @@ export function readRun(text) {
   for (const e of events) {
     for (const b of Array.isArray(e.message?.content) ? e.message.content : []) {
       if (b.type === 'tool_use' && b.name === 'WebFetch') asked.set(b.id, place(b.input?.url));
-      if (b.type === 'tool_result' && !b.is_error && asked.get(b.tool_use_id)) opened.add(asked.get(b.tool_use_id));
+      // A page that answers 404 is not marked as an error, only with its code.
+      if (b.type === 'tool_result' && !b.is_error && e.tool_use_result?.code >= 200 && e.tool_use_result.code < 300 && asked.get(b.tool_use_id)) opened.add(asked.get(b.tool_use_id));
     }
   }
   return { end: events.findLast((e) => e.type === 'result') ?? null, opened };
