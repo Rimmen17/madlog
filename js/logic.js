@@ -199,6 +199,22 @@ export function frequentFoods(entries, limit = 30) {
 }
 
 export const isBarcode = (q) => /^\d{8}$|^\d{12,14}$/.test(q.replace(/\s/g, ''));
+// The barcode in the form it is saved in, or null when the check digit shows a misread or mistyped number.
+export function barcode(q) {
+  if (!isBarcode(q)) return null;
+  const code = q.replace(/\s/g, '').replace(/^\d{12}$/, '0$&'); // American codes have 12 digits: same number with 0 in front
+  const sum = [...code].reverse().reduce((n, d, i) => n + d * (i % 2 ? 3 : 1), 0);
+  return sum % 10 ? null : code;
+}
+const FOUND_BY = { off: 'Open Food Facts', own: 'Egen vare', claude: 'Fundet af Claude, tjek pakken' };
+// Row in food_barcodes -> food.
+export function barcodeToFood(row) {
+  return {
+    ref: `bar:${row.code}`, name: row.name, unit: row.unit ?? 'g', density: null, portion: row.portion ?? null,
+    ...Object.fromEntries(NUTRIENTS.map((n) => [n, row[n] ?? null])),
+    source: FOUND_BY[row.source] ?? '', from: row.source, url: /^https?:\/\//.test(row.source_url ?? '') ? row.source_url : null,
+  };
+}
 
 export function fmt(n, digits = 0) {
   return Number(n).toLocaleString('da-DK', { minimumFractionDigits: 0, maximumFractionDigits: digits });

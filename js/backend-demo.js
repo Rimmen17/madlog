@@ -1,5 +1,5 @@
 // Demo (?demo in the address): made-up data on this device only. Logins Christian or Nicolai, password demo123.
-import { addDays, dateKey } from './logic.js?v=293079f203';
+import { addDays, dateKey } from './logic.js?v=5d36f28efd';
 const KEY = 'madlog-demo3';
 const people = [{ id: 'c', name: 'Christian' }, { id: 'n', name: 'Nicolai' }];
 let me = null; let db;
@@ -59,3 +59,15 @@ export async function saveGoals(f) { db.goals[me.id] = f; save(); }
 export const items = async () => db.items;
 export async function saveItem(f) { db.items.push({ ...f, id: uid(), owner: me.id }); save(); }
 export async function deleteItem(id) { db.items = db.items.filter((i) => i.id !== id || i.owner !== me.id); save(); }
+// Barcodes. Claude is played by a fixed answer: 5700000000011 is found, everything else is not.
+export const barcodes = async () => db.bars ?? [];
+export const barcodeRow = async (code) => (db.bars ?? []).find((b) => b.code === code) ?? null;
+export async function saveBarcode(row) { db.bars = [...(db.bars ?? []), row]; save(); }
+export async function deleteBarcode(code) { db.bars = (db.bars ?? []).filter((b) => b.code !== code); save(); }
+export async function askClaude(code) {
+  await new Promise((r) => setTimeout(r, 600));
+  if (code !== '5700000000011') return { result: 'not_found' };
+  const row = { code, name: 'Müslibar (demo)', kcal: 410, protein: 8, carb: 60, fat: 14, fiber: 6, sugar: 20, salt: 0.3, unit: 'g', portion: 40, source: 'claude', source_url: 'https://example.com/muslibar' };
+  await saveBarcode(row);
+  return { result: 'found', row };
+}

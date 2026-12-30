@@ -1,4 +1,4 @@
-import { nameToEmail } from './logic.js?v=293079f203';
+import { nameToEmail } from './logic.js?v=5d36f28efd';
 let sb; let me = null; let config;
 const COLS = 'id, owner, day, time, meal, name, amount, unit, kcal, protein, carb, fat, fiber, sugar, salt, ref, created_at, edited_at';
 
@@ -59,4 +59,11 @@ export async function items() {
   return check(await sb.from('food_items').select('id, owner, name, kcal, protein, carb, fat, fiber, sugar, salt, unit, portion').order('name'));
 }
 export async function saveItem(fields) { check(await sb.from('food_items').insert(fields)); }
+const BAR = 'code, name, kcal, protein, carb, fat, fiber, sugar, salt, unit, portion, source, source_url';
+export async function barcodes() { return check(await sb.from('food_barcodes').select(BAR).order('created_at', { ascending: false }).limit(1000)); }
+export async function barcodeRow(code) { return check(await sb.from('food_barcodes').select(BAR).eq('code', code).maybeSingle()); }
+export async function saveBarcode(row) { check(await sb.from('food_barcodes').insert(row)); }
+export async function deleteBarcode(code) { check(await sb.from('food_barcodes').delete().eq('code', code)); }
+// Claude searches the web, on the server. Gives { result, row }.
+export async function askClaude(code) { return check(await sb.functions.invoke('food-barcode', { body: { code } })); }
 export async function deleteItem(id) { check(await sb.from('food_items').delete().eq('id', id)); }

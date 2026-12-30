@@ -1,13 +1,13 @@
-import { config } from './config.js?v=293079f203';
-import { watchForUpdates } from './update.js?v=293079f203';
-import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, fmt, toCsv, weightScale, weightChange, pieceAmount, pieceCount } from './logic.js?v=293079f203';
+import { config } from './config.js?v=5d36f28efd';
+import { watchForUpdates } from './update.js?v=5d36f28efd';
+import { NUTRIENTS, MEALS, dateKey, timeKey, addDays, dayRange, parseNum, mealForTime, amountOf, totals, makeCatalog, emptyCatalog, searchFoods, sortShop, toUnit, offToFood, frequentFoods, isBarcode, barcode, barcodeToFood, fmt, toCsv, weightScale, weightChange, pieceAmount, pieceCount } from './logic.js?v=5d36f28efd';
 
 const demo = new URLSearchParams(location.search).has('demo');
-const db = await import(demo ? './backend-demo.js?v=293079f203' : './backend-supabase.js?v=293079f203');
+const db = await import(demo ? './backend-demo.js?v=5d36f28efd' : './backend-supabase.js?v=5d36f28efd');
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const S = { me: null, people: [], who: null, day: dateKey(), view: 'dag', span: 7, today: dateKey() };
-let catalog = emptyCatalog(); let own = []; let history = []; let drawNo = 0; let stopScan = null;
+let catalog = emptyCatalog(); let own = []; let bars = []; let history = []; let drawNo = 0; let stopScan = null;
 
 // Text always goes in as text, never as HTML: product names come from outside.
 function el(tag, props = {}, ...kids) {
@@ -81,6 +81,7 @@ async function enter(session) {
   S.me = session.me; S.people = session.people;
   S.who = S.me.id;
   await db.items().then((r) => { own = r; }).catch(console.error); // the diary needs them to show pieces
+  db.barcodes().then((r) => { bars = r; }).catch(console.error);
   await draw();
 }
 
@@ -198,6 +199,26 @@ async function offBarcode(code) {
   const data = await res.json();
   return data.status === 1 ? offToFood({ ...data.product, code }) : null;
 }
+// Our own database first, then Open Food Facts, then Claude. What is found is saved for next time.
+async function findBarcode(code, asking) {
+  const known = bars.find((b) => b.code === code) ?? await db.barcodeRow(code).catch((e) => { console.error(e); return null; });
+  if (known) return { food: barcodeToFood(known) };
+  const keep = (row) => { bars = [row, ...bars.filter((b) => b.code !== code)]; return { food: barcodeToFood(row) }; };
+  const off = await offBarcode(code).catch((e) => { console.error(e); return null; });
+  if (off) {
+    const row = { code, name: off.name, unit: off.unit, portion: off.portion, source: 'off', ...Object.fromEntries(NUTRIENTS.map((n) => [n, off[n]])) };
+    db.saveBarcode(row).catch(console.error); // not being able to save it must not stop the diary
+    return keep(row);
+  }
+  asking();
+  let answer;
+  try { answer = await db.askClaude(code); } catch (e) { console.error(e); return { why: 'Claude svarer ikke lige nu. Prøv igen, eller opret varen selv fra pakken.' }; }
+  if (answer.result === 'found') return keep(answer.row);
+  return { why: {
+    limit: 'Dagens 30 opslag hos Claude er brugt. Opret varen selv fra pakken.',
+    no_key: 'Varen er ikke i databasen, og Claude er ikke slået til endnu. Opret varen selv fra pakken.',
+  }[answer.result] ?? 'Claude fandt heller ingen sikker næringstabel. Tryk på Opret vare, så huskes stregkoden.' };
+}
 async function openAdd(meal) {
   const list = el('ul', { class: 'hits' });
   const status = el('p', { class: 'muted', role: 'status' });
@@ -207,7 +228,7 @@ async function openAdd(meal) {
   const show = (items) => list.replaceChildren(...items.map((f) => el('li', {}, el('button', { class: 'hit', onclick: () => openWeigh(f, null, meal) },
     el('span', {}, f.name, el('small', {}, f.as ? `${f.source}, vist for "${f.as}"` : f.source)), el('span', { class: 'muted num' }, pieceOf(f.ref) ? `${fmt((f.kcal * pieceOf(f.ref)) / 100)} kcal/stk` : `${fmt(f.kcal)} kcal/100 ${f.unit}`)))));
   const ownFoods = () => own.map((f) => ({ ...f, ref: `own:${f.id}`, source: `Egen vare, ${nameOf(f.owner)}` }));
-  const local = (q) => searchFoods(catalog, q, { own: ownFoods(), used: frequentFoods(history, 500) });
+  const local = (q) => searchFoods(catalog, q, { own: [...ownFoods(), ...bars.filter((b) => b.source !== 'own').map(barcodeToFood)], used: frequentFoods(history, 500) });
   let auto;
   const type = () => {
     searchNo += 1;
@@ -245,11 +266,12 @@ async function openAdd(meal) {
     status.textContent = 'Søger…';
     try {
       if (code || isBarcode(q)) {
-        const c = code ?? q.replace(/\s/g, '');
-        const f = await offBarcode(c);
-        if (no !== searchNo || !sheet.open) return;
-        if (f) return openWeigh(f, null, meal);
-        status.textContent = `Stregkoden ${c} findes ikke i databasen eller mangler kalorier. Opret varen selv fra pakken.`;
+        const c = barcode(code ?? q);
+        if (!c) { status.textContent = 'Et af tallene i stregkoden er forkert. Tjek dem, eller scan igen.'; return; }
+        const { food, why } = await findBarcode(c, () => { if (no === searchNo) status.textContent = 'Ikke i databasen. Claude leder på nettet, det kan tage et par minutter…'; });
+        if (no !== searchNo || !sheet.open || !input.isConnected) return;
+        if (food) return openWeigh(food, null, meal);
+        status.textContent = why;
       } else {
         const hits = await offSearch(q);
         if (no !== searchNo) return;
@@ -273,21 +295,39 @@ async function openAdd(meal) {
 }
 async function startScan(box, found) {
   stopScan?.();
-  const video = el('video', { playsInline: true, muted: true });
-  box.replaceChildren(video, el('p', { class: 'muted' }, 'Hold stregkoden vandret foran kameraet.'));
-  let done = false; let controls;
-  const stop = () => { done = true; controls?.stop(); box.replaceChildren(); stopScan = null; };
+  const video = el('video', { playsInline: true, muted: true, autoplay: true });
+  const tip = el('p', { class: 'muted' }, 'Hold stregkoden foran kameraet, cirka 15 til 20 cm væk.');
+  box.replaceChildren(video, tip);
+  let done = false; let stream;
+  const off = () => stream?.getTracks().forEach((t) => t.stop());
+  const stop = () => { done = true; off(); box.replaceChildren(); stopScan = null; };
   stopScan = stop;
   try {
-    const { BrowserMultiFormatReader } = await import('https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
-    if (done) return;
-    controls = await new BrowserMultiFormatReader().decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (result) => {
-      const code = result?.getText();
-      if (!done && code && isBarcode(code)) { stop(); found(code); }
-    });
-    if (done) controls.stop(); // closed while the camera was starting
+    const library = import('https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/pure/+esm');
+    library.catch(() => {}); // reported below, once the camera has answered
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (done) { off(); return; } // closed while the camera was starting
+    video.srcObject = stream;
+    await video.play();
+    const { BarcodeDetector } = await library;
+    const reader = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] });
+    const hint = setTimeout(() => { tip.textContent = 'Ikke læst endnu. Prøv mere lys og lidt længere afstand, eller skriv tallene under stregkoden.'; }, 8000);
+    // Runs on after the button is free again, until something is read or the camera is closed.
+    (async () => {
+      let failed = 0;
+      while (!done && failed < 20) {
+        try {
+          const code = (await reader.detect(video)).map((r) => barcode(r.rawValue)).find(Boolean);
+          if (code && !done) { stop(); found(code); }
+          failed = 0;
+        } catch (e) { failed += 1; if (failed === 20) { console.error(e); stop(); toast('Scanneren kunne ikke læse billedet. Skriv tallene under stregkoden i stedet.'); } }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      clearTimeout(hint);
+    })();
   } catch (e) {
-    console.error(e); if (!done) stop();
+    console.error(e); if (done) return;
+    stop();
     toast(e?.name === 'NotAllowedError' ? 'Kameraet er ikke tilladt. Skriv tallene under stregkoden i stedet.' : 'Kameraet kunne ikke startes. Skriv tallene under stregkoden i stedet.');
   }
 }
@@ -296,7 +336,7 @@ async function startScan(box, found) {
 function openWeigh(picked, entry, meal) {
   let food = { ...picked, density: picked.density ?? catalog.byRef.get(picked.ref)?.density ?? null };
   // Drinks and oils can be entered either way; shop products too, if the unit was guessed wrong.
-  const canSwitch = food.density || /^(off|rema):/.test(food.ref ?? '');
+  const canSwitch = food.density || /^(off|rema|bar):/.test(food.ref ?? '');
   const now = timeKey();
   const time = el('input', { type: 'time', required: true, value: entry ? entry.time.slice(0, 5) : now });
   const day = el('input', { type: 'date', required: true, value: entry ? entry.day : S.day });
@@ -353,9 +393,15 @@ function openWeigh(picked, entry, meal) {
       await draw();
     });
   } },
-  el('p', {}, el('b', { style: 'overflow-wrap:anywhere' }, food.name), per),
+  el('p', {}, el('b', { style: 'overflow-wrap:anywhere' }, food.name), per,
+    food.from === 'claude' ? el('span', { class: 'muted', style: 'display:block' }, 'Fundet af Claude, tjek pakken. ', food.url ? el('a', { href: food.url, target: '_blank', rel: 'noopener noreferrer' }, 'Se kilden') : null) : null),
   el('div', { class: 'weigh' }, el('div', { class: 'in' }, grams, unitName), chips, units, facts),
-  el('label', {}, 'Måltid', mealSel), el('div', { class: 'grid2' }, el('label', {}, 'Dag', day), el('label', {}, 'Tidspunkt', time)), save, entry ? removeButton(entry) : null);
+  el('label', {}, 'Måltid', mealSel), el('div', { class: 'grid2' }, el('label', {}, 'Dag', day), el('label', {}, 'Tidspunkt', time)), save, entry ? removeButton(entry) : null,
+  !entry && food.from ? twoTap('Forkert vare eller tal? Opret den selv', async () => {
+    const code = food.ref.slice(4);
+    await db.deleteBarcode(code); bars = bars.filter((b) => b.code !== code);
+    openCreate(code, meal);
+  }, { ask: 'Tryk igen for at glemme stregkoden', cls: 'plain' }) : null);
   showUnit(); show();
   openSheet(entry ? 'Ret' : piece ? 'Hvor meget var det?' : food.unit === 'ml' ? 'Hvor meget drak du?' : 'Hvor meget vejede det?', form);
   grams.focus();
@@ -376,6 +422,7 @@ const removeButton = (e) => twoTap('Slet', removeEntry(e));
 const crossButton = (e) => twoTap('×', removeEntry(e), { ask: 'Slet?', cls: 'cross', name: `Slet ${e.name}` });
 
 function openCreate(name, meal) {
+  const code = barcode(name);
   const field = (label, required) => { const i = el('input', { inputmode: 'decimal', autocomplete: 'off' }); return { i, label: el('label', {}, label, i), required }; };
   const title = el('input', { value: isBarcode(name) ? '' : name, maxLength: 120 });
   const F = { kcal: field('Kalorier (kcal)', true), protein: field('Protein (g)'), carb: field('Kulhydrat (g)'), fat: field('Fedt (g)'), fiber: field('Kostfibre (g)'), sugar: field('Heraf sukker (g)'), salt: field('Salt (g)'), portion: field('1 styk vejer (g eller ml)') };
@@ -390,8 +437,13 @@ function openCreate(name, meal) {
       const max = { kcal: 950, portion: 10000 }[k] ?? 100;
       if ((f.required && out[k] == null) || Number.isNaN(out[k]) || out[k] > max || (k === 'portion' && out[k] === 0)) { toast(`Tjek feltet ${f.label.firstChild.textContent}`); f.i.focus(); return undefined; }
     }
-    return busy(save, async () => { await db.saveItem(out); own = await db.items(); const made = own.find((f) => f.owner === S.me.id && f.name === out.name && f.kcal === out.kcal && (f.portion ?? null) === out.portion); openWeigh({ ...out, ref: made ? `own:${made.id}` : null, source: 'Egen vare' }, null, meal); });
-  } }, el('p', { class: 'muted' }, 'Skriv tallene pr. 100 g eller 100 ml fra pakken. Kun navn og kalorier skal udfyldes. Skriv, hvad 1 styk vejer, hvis du vil kunne angive den i styk. Varen kan bruges af jer begge.'),
+    return busy(save, async () => { await db.saveItem(out); own = await db.items();
+      if (code) { // the barcode is remembered with it
+        const row = { code, ...out, source: 'own' };
+        await db.saveBarcode(row).then(() => { bars = [row, ...bars.filter((b) => b.code !== code)]; }).catch((e) => { console.error(e); toast('Varen er gemt, men stregkoden kunne ikke huskes.'); });
+      }
+      const made = own.find((f) => f.owner === S.me.id && f.name === out.name && f.kcal === out.kcal && (f.portion ?? null) === out.portion); openWeigh({ ...out, ref: made ? `own:${made.id}` : null, source: 'Egen vare' }, null, meal); });
+  } }, el('p', { class: 'muted' }, 'Skriv tallene pr. 100 g eller 100 ml fra pakken. Kun navn og kalorier skal udfyldes. Skriv, hvad 1 styk vejer, hvis du vil kunne angive den i styk. Varen kan bruges af jer begge.'), code ? el('p', { class: 'muted' }, `Stregkoden ${code} gemmes sammen med varen.`) : null,
   el('label', {}, 'Navn', title), el('label', {}, 'Type', unit), el('div', { class: 'grid2' }, Object.values(F).map((f) => f.label)), save));
   title.focus();
 }
